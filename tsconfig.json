@@ -14,15 +14,15 @@
     "target": "ES2022",
     "lib": ["DOM", "DOM.Iterable", "ESNext"],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
     },
     "types": [
       "@types/bun", // Remove when Node
       "vite/client",
-      "vike-solid/client"
+      "vike-solid/client",
     ],
     "jsx": "preserve",
-    "jsxImportSource": "solid-js"
+    "jsxImportSource": "solid-js",
   },
-  "exclude": ["dist"]
+  "exclude": ["dist", "_tmp_*"],
 }

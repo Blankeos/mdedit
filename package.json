@@ -31,6 +31,7 @@
     "marked": "^18.0.0",
     "marked-alert": "^2.1.2",
     "solid-js": "1.9.12",
+    "tippy.js": "^6.3.7",
     "vike": "^0.4.256",
     "vike-metadata-solid": "^1.0.5",
     "vike-photon": "^0.1.26",

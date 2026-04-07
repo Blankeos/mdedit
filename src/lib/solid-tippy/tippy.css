@@ -1,0 +1,53 @@
+@import "tippy.js/dist/tippy.css";
+@import "tippy.js/animations/scale-subtle.css";
+
+.tippy-box[data-theme~="custom"] {
+  background-color: var(--ink);
+  color: var(--paper);
+  border-radius: 4px;
+  box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.4);
+}
+
+.tippy-box[data-theme~="custom"][data-placement^="top"] > .tippy-arrow::before {
+  border-top-color: var(--ink);
+}
+.tippy-box[data-theme~="custom"][data-placement^="bottom"] > .tippy-arrow::before {
+  border-bottom-color: var(--ink);
+}
+.tippy-box[data-theme~="custom"][data-placement^="left"] > .tippy-arrow::before {
+  border-left-color: var(--ink);
+}
+.tippy-box[data-theme~="custom"][data-placement^="right"] > .tippy-arrow::before {
+  border-right-color: var(--ink);
+}
+
+.tippy-box[data-theme~="custom"] .tippy-content {
+  color: var(--paper);
+  font-family: 'Newsreader', Georgia, serif;
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 0.7rem 0.85rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.tippy-box[data-theme~="custom"] .tippy-content h4 {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: 1rem;
+  margin: 0 0 0.3rem;
+}
+
+.tippy-box[data-theme~="custom"] .tippy-content p {
+  margin: 0.3rem 0;
+}
+
+.tippy-box[data-theme~="custom"] .tippy-content code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.78em;
+  background: rgba(255, 255, 255, 0.1);
+  padding: 0.05em 0.35em;
+  border-radius: 3px;
+  color: var(--accent);
+}

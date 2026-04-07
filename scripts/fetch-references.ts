@@ -1,5 +1,5 @@
 import { $ } from "bun"
-import { appendFileSync, existsSync, readdirSync, writeFileSync } from "fs"
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "fs"
 import { join } from "path"
 
 // ============================================================================ //
@@ -36,9 +36,64 @@ async function gitPull(dir: string) {
   await $`cd ${dir} && git pull`
 }
 
+function ensureTsconfigExclude(tsconfigFile: string, pattern: string) {
+  if (!existsSync(tsconfigFile)) return
+  const text = readFileSync(tsconfigFile, "utf8")
+  const quoted = `"${pattern}"`
+
+  // Find top-level "exclude" key. We don't strip comments, but the key
+  // itself is unambiguous enough for this simple case.
+  const keyMatch = text.match(/"exclude"\s*:\s*\[/)
+  if (keyMatch) {
+    const arrStart = (keyMatch.index ?? 0) + keyMatch[0].length
+    // Find matching closing bracket (no nested arrays expected in exclude).
+    let depth = 1
+    let i = arrStart
+    while (i < text.length && depth > 0) {
+      const ch = text[i]
+      if (ch === "[") depth++
+      else if (ch === "]") depth--
+      if (depth === 0) break
+      i++
+    }
+    if (depth !== 0) {
+      console.log(`✗ Could not parse ${tsconfigFile} exclude array`)
+      return
+    }
+    const inner = text.slice(arrStart, i)
+    if (inner.includes(quoted)) {
+      console.log(`✓ ${tsconfigFile} already excludes ${pattern}`)
+      return
+    }
+    const trimmed = inner.replace(/\s+$/, "")
+    const hasItems = trimmed.replace(/[,\s]/g, "").length > 0
+    const insertion = hasItems
+      ? (trimmed.endsWith(",") ? ` ${quoted},` : `, ${quoted}`)
+      : quoted
+    const next = text.slice(0, arrStart) + trimmed + insertion + text.slice(i)
+    writeFileSync(tsconfigFile, next)
+    console.log(`✓ Added ${pattern} to ${tsconfigFile} exclude`)
+    return
+  }
+
+  // No exclude key — insert one before the final closing brace.
+  const lastBrace = text.lastIndexOf("}")
+  if (lastBrace === -1) {
+    console.log(`✗ Could not find closing brace in ${tsconfigFile}`)
+    return
+  }
+  const before = text.slice(0, lastBrace).replace(/\s+$/, "")
+  const needsComma = !before.endsWith("{") && !before.endsWith(",")
+  const next =
+    before + (needsComma ? "," : "") + `\n  "exclude": [${quoted}],\n` + text.slice(lastBrace)
+  writeFileSync(tsconfigFile, next)
+  console.log(`✓ Added exclude to ${tsconfigFile}`)
+}
+
 async function init() {
   const ignoreFile = ".ignore"
   const gitignoreFile = ".gitignore"
+  const tsconfigFile = "tsconfig.json"
   const ignoreContent = "!_tmp_*\n"
   const gitignoreContent = "_tmp_*\n"
 
@@ -69,6 +124,8 @@ async function init() {
     writeFileSync(gitignoreFile, gitignoreContent)
     console.log(`✓ Created ${gitignoreFile}`)
   }
+
+  ensureTsconfigExclude(tsconfigFile, "_tmp_*")
 }
 
 async function clone() {

@@ -1,8 +1,11 @@
 import Resizable from "corvu/resizable"
 import { marked } from "marked"
 import markedAlert from "marked-alert"
-import { createMemo, createSignal, onMount } from "solid-js"
+import { createMemo, createSignal, onMount, Show } from "solid-js"
 import { useMetadata } from "vike-metadata-solid"
+import { IconGithub } from "@/assets/icons"
+import { useTheme } from "@/contexts/theme.context"
+import { Tippy } from "@/lib/solid-tippy/tippy"
 import getTitle from "@/utils/get-title"
 
 marked.setOptions({ gfm: true, breaks: true })
@@ -53,6 +56,7 @@ console.log(greet("world"))
 export default function Page() {
   useMetadata({ title: getTitle("mdedit") })
 
+  const { theme, toggleTheme } = useTheme()
   const [text, setText] = createSignal(DEFAULT_MD)
 
   onMount(() => {
@@ -72,7 +76,7 @@ export default function Page() {
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&family=JetBrains+Mono:wght@400;500&display=swap');
 
-        :root {
+        :root, html.light {
           --paper: #f5f1e8;
           --paper-2: #efeadd;
           --ink: #1c1917;
@@ -82,6 +86,19 @@ export default function Page() {
           --accent: #b4451f;
           --selection: #f0d8a8;
         }
+
+        html.dark {
+          --paper: #16140f;
+          --paper-2: #1f1c16;
+          --ink: #ece6d6;
+          --ink-soft: #c8c1ad;
+          --muted: #7a7363;
+          --rule: #2c281f;
+          --accent: #e87a4a;
+          --selection: #4a3a1f;
+        }
+
+        html, body { transition: background-color 200ms ease, color 200ms ease; }
 
         * { box-sizing: border-box; }
 
@@ -362,6 +379,48 @@ export default function Page() {
           --alert-bg: #f5e8e1;
         }
 
+        html.dark .md-preview .markdown-alert-note {
+          --alert-color: #6aa8e0;
+          --alert-bg: #16222e;
+        }
+        html.dark .md-preview .markdown-alert-tip {
+          --alert-color: #6cc486;
+          --alert-bg: #142318;
+        }
+        html.dark .md-preview .markdown-alert-important {
+          --alert-color: #b78bd9;
+          --alert-bg: #211827;
+        }
+        html.dark .md-preview .markdown-alert-warning {
+          --alert-color: #d9a256;
+          --alert-bg: #261d10;
+        }
+        html.dark .md-preview .markdown-alert-caution {
+          --alert-color: #e87a4a;
+          --alert-bg: #271510;
+        }
+
+        .md-iconbtn {
+          appearance: none;
+          background: transparent;
+          border: 1px solid var(--rule);
+          color: var(--ink-soft);
+          width: 28px;
+          height: 28px;
+          border-radius: 4px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          font-family: 'JetBrains Mono', monospace;
+          font-size: 0.7rem;
+          line-height: 1;
+          transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+        }
+        .md-iconbtn:hover { color: var(--accent); border-color: var(--accent); }
+        .md-iconbtn svg { width: 14px; height: 14px; }
+
+
         .md-footer {
           display: flex;
           justify-content: space-between;
@@ -397,8 +456,58 @@ export default function Page() {
             mdedit<span class="dot" />
           </div>
           <div class="md-meta">
-            <span>github&nbsp;flavored</span>
-            <span><b>?content=</b>&nbsp;to prefill</span>
+            <a
+              class="md-iconbtn"
+              href="https://github.com/blankeos/mdedit"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="View source on GitHub"
+              title="View source on GitHub"
+            >
+              <IconGithub />
+            </a>
+            <button
+              type="button"
+              class="md-iconbtn"
+              aria-label={`Switch to ${theme() === "dark" ? "light" : "dark"} mode`}
+              title={`Switch to ${theme() === "dark" ? "light" : "dark"} mode`}
+              onClick={toggleTheme}
+            >
+              <Show
+                when={theme() === "dark"}
+                fallback={
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+                  </svg>
+                }
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                </svg>
+              </Show>
+            </button>
+            <Tippy
+              props={{ placement: "bottom-end", interactive: true, maxWidth: 280 }}
+              content={
+                <div>
+                  <h4>How to use</h4>
+                  <p>Type markdown on the left, see it rendered on the right.</p>
+                  <p>
+                    Pass <code>?content=</code> in the URL to prefill the editor —
+                    handy for sharing a snippet via link.
+                  </p>
+                </div>
+              }
+            >
+              <button
+                type="button"
+                class="md-iconbtn"
+                aria-label="How to use"
+              >
+                ?
+              </button>
+            </Tippy>
           </div>
         </header>
 
@@ -426,7 +535,7 @@ export default function Page() {
         <footer class="md-footer">
           <span>{words()} words · {text().length} chars</span>
           <span class="right">
-            <span>made by <span class="key">blankeos</span></span>
+            <span>made by <a class="key" href="https://github.com/blankeos" target="_blank" rel="noopener noreferrer">blankeos</a></span>
             <span>mit</span>
           </span>
         </footer>
