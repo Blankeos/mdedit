@@ -1,0 +1,436 @@
+import Resizable from "corvu/resizable"
+import { marked } from "marked"
+import markedAlert from "marked-alert"
+import { createMemo, createSignal, onMount } from "solid-js"
+import { useMetadata } from "vike-metadata-solid"
+import getTitle from "@/utils/get-title"
+
+marked.setOptions({ gfm: true, breaks: true })
+marked.use(markedAlert())
+
+const DEFAULT_MD = `# A quiet place to write.
+
+*mdedit* is a small, fast editor for **GitHub-flavored markdown** —
+nothing more, nothing less.
+
+---
+
+## How it works
+
+- Type on the left.
+- Read on the right.
+- Pass \`?content=...\` in the URL and it renders instantly.
+
+> "The best tool is the one you forget you're using."
+
+\`\`\`ts
+const greet = (name: string) => \`hello, \${name}\`
+console.log(greet("world"))
+\`\`\`
+
+| Feature | Status |
+| --- | :---: |
+| GFM tables | ✓ |
+| Live preview | ✓ |
+| Distractions | — |
+
+> [!NOTE]
+> Useful information that users should know, even when skimming.
+
+> [!TIP]
+> Helpful advice for doing things better or more easily.
+
+> [!IMPORTANT]
+> Key information users need to know to achieve their goal.
+
+> [!WARNING]
+> Urgent info that needs immediate user attention.
+
+> [!CAUTION]
+> Advises about risks or negative outcomes of certain actions.
+`
+
+export default function Page() {
+  useMetadata({ title: getTitle("mdedit") })
+
+  const [text, setText] = createSignal(DEFAULT_MD)
+
+  onMount(() => {
+    const params = new URLSearchParams(window.location.search)
+    const content = params.get("content")
+    if (content !== null) setText(content)
+  })
+
+  const html = createMemo(() => marked.parse(text()) as string)
+  const words = createMemo(() => {
+    const t = text().trim()
+    return t ? t.split(/\s+/).length : 0
+  })
+
+  return (
+    <>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&family=JetBrains+Mono:wght@400;500&display=swap');
+
+        :root {
+          --paper: #f5f1e8;
+          --paper-2: #efeadd;
+          --ink: #1c1917;
+          --ink-soft: #44403c;
+          --muted: #8a8276;
+          --rule: #e3ddcf;
+          --accent: #b4451f;
+          --selection: #f0d8a8;
+        }
+
+        * { box-sizing: border-box; }
+
+        html, body {
+          margin: 0;
+          background: var(--paper);
+          color: var(--ink);
+          -webkit-font-smoothing: antialiased;
+          text-rendering: optimizeLegibility;
+        }
+
+        ::selection { background: var(--selection); color: var(--ink); }
+
+        .md-shell {
+          display: grid;
+          grid-template-rows: auto 1fr auto;
+          height: 100dvh;
+          font-family: 'Newsreader', Georgia, serif;
+        }
+
+        .md-header {
+          display: flex;
+          align-items: baseline;
+          justify-content: space-between;
+          padding: 1.25rem 2rem 1rem;
+          border-bottom: 1px solid var(--rule);
+        }
+
+        .md-brand {
+          font-family: 'Instrument Serif', Georgia, serif;
+          font-size: 1.75rem;
+          font-style: italic;
+          letter-spacing: 0.005em;
+          line-height: 1;
+          color: var(--ink);
+        }
+        .md-brand .dot {
+          display: inline-block;
+          width: 5px;
+          height: 5px;
+          border-radius: 999px;
+          background: var(--accent);
+          margin-left: 2px;
+          vertical-align: 4px;
+        }
+
+        .md-meta {
+          font-family: 'JetBrains Mono', ui-monospace, monospace;
+          font-size: 0.68rem;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+          color: var(--muted);
+          display: flex;
+          gap: 1.5rem;
+          align-items: center;
+        }
+        .md-meta b {
+          font-weight: 500;
+          color: var(--ink-soft);
+        }
+
+        .md-grid {
+          display: flex;
+          min-height: 0;
+          width: 100%;
+        }
+
+        .md-pane {
+          min-height: 0;
+          height: 100%;
+          overflow: auto;
+          position: relative;
+        }
+
+        .md-handle {
+          flex: 0 0 1px;
+          width: 1px;
+          align-self: stretch;
+          background: var(--rule);
+          position: relative;
+          cursor: col-resize;
+          outline: none;
+          border: 0;
+          padding: 0;
+          margin: 0;
+          transition: background 160ms ease;
+        }
+        .md-handle::before {
+          content: "";
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: -4px;
+          right: -4px;
+        }
+        .md-handle:hover, .md-handle[data-dragging], .md-handle:focus-visible {
+          background: var(--accent);
+        }
+
+        .md-label {
+          position: sticky;
+          top: 0;
+          z-index: 1;
+          font-family: 'JetBrains Mono', ui-monospace, monospace;
+          font-size: 0.62rem;
+          letter-spacing: 0.2em;
+          text-transform: uppercase;
+          color: var(--muted);
+          padding: 1.1rem 2rem 0.6rem;
+          background: linear-gradient(var(--paper) 75%, transparent);
+          pointer-events: none;
+        }
+        .md-label .num {
+          color: var(--accent);
+          margin-right: 0.55rem;
+          font-weight: 500;
+        }
+
+        .md-textarea {
+          display: block;
+          width: 100%;
+          min-height: calc(100% - 3rem);
+          border: 0;
+          outline: 0;
+          resize: none;
+          background: transparent;
+          color: var(--ink);
+          padding: 0 2rem 3rem;
+          font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 14px;
+          line-height: 1.75;
+          caret-color: var(--accent);
+          tab-size: 2;
+        }
+        .md-textarea::placeholder { color: var(--muted); }
+
+        .md-preview {
+          padding: 0 2.25rem 4rem;
+          font-family: 'Newsreader', Georgia, serif;
+          font-size: 17px;
+          line-height: 1.65;
+          color: var(--ink);
+          max-width: 42em;
+        }
+
+        .md-preview h1, .md-preview h2, .md-preview h3,
+        .md-preview h4, .md-preview h5, .md-preview h6 {
+          font-family: 'Instrument Serif', Georgia, serif;
+          font-weight: 400;
+          letter-spacing: 0.002em;
+          line-height: 1.15;
+          margin: 1.8em 0 0.5em;
+          color: var(--ink);
+        }
+        .md-preview h1 { font-size: 2.4rem; margin-top: 0.6em; }
+        .md-preview h2 {
+          font-size: 1.7rem;
+          padding-bottom: 0.25em;
+          border-bottom: 1px solid var(--rule);
+        }
+        .md-preview h3 { font-size: 1.35rem; font-style: italic; }
+
+        .md-preview p { margin: 0 0 1.05em; }
+        .md-preview a {
+          color: var(--accent);
+          text-decoration: none;
+          border-bottom: 1px solid currentColor;
+          padding-bottom: 1px;
+        }
+        .md-preview strong { font-weight: 600; }
+        .md-preview em { font-style: italic; }
+
+        .md-preview ul, .md-preview ol { padding-left: 1.25em; margin: 0 0 1.1em; }
+        .md-preview li { margin: 0.25em 0; }
+        .md-preview ul li::marker { color: var(--accent); }
+
+        .md-preview blockquote {
+          margin: 1.4em 0;
+          padding: 0.1em 0 0.1em 1.25em;
+          border-left: 2px solid var(--accent);
+          font-style: italic;
+          color: var(--ink-soft);
+        }
+
+        .md-preview hr {
+          border: 0;
+          border-top: 1px solid var(--rule);
+          margin: 2.2em 0;
+        }
+
+        .md-preview code {
+          font-family: 'JetBrains Mono', ui-monospace, monospace;
+          font-size: 0.85em;
+          background: var(--paper-2);
+          padding: 0.1em 0.4em;
+          border-radius: 3px;
+        }
+        .md-preview pre {
+          background: var(--paper-2);
+          border: 1px solid var(--rule);
+          border-radius: 4px;
+          padding: 1em 1.1em;
+          overflow-x: auto;
+          margin: 1.3em 0;
+          line-height: 1.6;
+        }
+        .md-preview pre code {
+          background: transparent;
+          padding: 0;
+          font-size: 13px;
+        }
+
+        .md-preview table {
+          width: 100%;
+          border-collapse: collapse;
+          margin: 1.4em 0;
+          font-size: 0.95em;
+        }
+        .md-preview th, .md-preview td {
+          padding: 0.55em 0.85em;
+          border-bottom: 1px solid var(--rule);
+          text-align: left;
+        }
+        .md-preview th {
+          font-family: 'JetBrains Mono', monospace;
+          font-size: 0.7rem;
+          font-weight: 500;
+          letter-spacing: 0.12em;
+          text-transform: uppercase;
+          color: var(--muted);
+          border-bottom: 1px solid var(--ink-soft);
+        }
+
+        .md-preview img { max-width: 100%; border-radius: 3px; }
+
+        .md-preview .markdown-alert {
+          margin: 1.4em 0;
+          padding: 0.85em 1.1em 0.95em;
+          border-left: 2px solid var(--alert-color, var(--accent));
+          background: var(--alert-bg, var(--paper-2));
+          border-radius: 0 4px 4px 0;
+          font-style: normal;
+          color: var(--ink);
+        }
+        .md-preview .markdown-alert p { margin: 0.25em 0; font-style: normal; }
+        .md-preview .markdown-alert p:last-child { margin-bottom: 0; }
+        .md-preview .markdown-alert-title {
+          display: flex;
+          align-items: center;
+          gap: 0.5em;
+          font-family: 'JetBrains Mono', monospace;
+          font-size: 0.68rem;
+          font-weight: 500;
+          letter-spacing: 0.18em;
+          text-transform: uppercase;
+          color: var(--alert-color, var(--accent));
+          margin-bottom: 0.45em !important;
+        }
+        .md-preview .markdown-alert-title svg { display: none; }
+        .md-preview .markdown-alert-note {
+          --alert-color: #2563a8;
+          --alert-bg: #eaf1f8;
+        }
+        .md-preview .markdown-alert-tip {
+          --alert-color: #2f8a4d;
+          --alert-bg: #ebf3ec;
+        }
+        .md-preview .markdown-alert-important {
+          --alert-color: #7a3fb0;
+          --alert-bg: #f1ebf6;
+        }
+        .md-preview .markdown-alert-warning {
+          --alert-color: #b07a1f;
+          --alert-bg: #f6efe1;
+        }
+        .md-preview .markdown-alert-caution {
+          --alert-color: #b4451f;
+          --alert-bg: #f5e8e1;
+        }
+
+        .md-footer {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 0.7rem 2rem;
+          border-top: 1px solid var(--rule);
+          font-family: 'JetBrains Mono', monospace;
+          font-size: 0.65rem;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+          color: var(--muted);
+        }
+        .md-footer .right { display: flex; gap: 1.6rem; }
+        .md-footer .key {
+          padding: 0.1rem 0.45rem;
+          border: 1px solid var(--rule);
+          border-radius: 3px;
+          color: var(--ink-soft);
+        }
+
+        @media (max-width: 760px) {
+          .md-grid { flex-direction: column; }
+          .md-handle { display: none; }
+          .md-header { padding: 1rem 1.25rem 0.75rem; }
+          .md-footer { padding: 0.7rem 1.25rem; }
+          .md-label, .md-textarea, .md-preview { padding-left: 1.25rem; padding-right: 1.25rem; }
+        }
+      `}</style>
+
+      <div class="md-shell">
+        <header class="md-header">
+          <div class="md-brand">
+            mdedit<span class="dot" />
+          </div>
+          <div class="md-meta">
+            <span>github&nbsp;flavored</span>
+            <span><b>?content=</b>&nbsp;to prefill</span>
+          </div>
+        </header>
+
+        <Resizable class="md-grid">
+          <Resizable.Panel initialSize={0.5} minSize={0.2} class="md-pane">
+            <div class="md-label"><span class="num">01</span>write</div>
+            <textarea
+              class="md-textarea"
+              onInput={(e) => setText(e.currentTarget.value)}
+              spellcheck={false}
+              placeholder="Start writing…"
+            >{text()}</textarea>
+          </Resizable.Panel>
+          <Resizable.Handle class="md-handle" aria-label="Resize panes" />
+          <Resizable.Panel initialSize={0.5} minSize={0.2} class="md-pane">
+            <div class="md-label"><span class="num">02</span>read</div>
+            <article
+              class="md-preview"
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: trusted local input
+              innerHTML={html()}
+            />
+          </Resizable.Panel>
+        </Resizable>
+
+        <footer class="md-footer">
+          <span>{words()} words · {text().length} chars</span>
+          <span class="right">
+            <span>made by <span class="key">blankeos</span></span>
+            <span>mit</span>
+          </span>
+        </footer>
+      </div>
+    </>
+  )
+}
