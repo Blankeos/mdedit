@@ -11,6 +11,17 @@ import getTitle from "@/utils/get-title"
 marked.setOptions({ gfm: true, breaks: true })
 marked.use(markedAlert())
 
+function sanitize(html: string): string {
+  if (typeof DOMParser !== "undefined") {
+    const doc = new DOMParser().parseFromString(html, "text/html")
+    for (const el of doc.querySelectorAll("script,style")) {
+      el.remove()
+    }
+    return doc.body.innerHTML
+  }
+  return html.replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, "")
+}
+
 const DEFAULT_MD = `# A quiet place to write.
 
 *mdedit* is a small, fast editor for **GitHub-flavored markdown** —
@@ -65,7 +76,7 @@ export default function Page() {
     if (content !== null) setText(content)
   })
 
-  const html = createMemo(() => marked.parse(text()) as string)
+  const html = createMemo(() => sanitize(marked.parse(text()) as string))
   const words = createMemo(() => {
     const t = text().trim()
     return t ? t.split(/\s+/).length : 0
@@ -517,6 +528,23 @@ export default function Page() {
             <textarea
               class="md-textarea"
               onInput={(e) => setText(e.currentTarget.value)}
+              onPaste={(e) => {
+                const raw = e.clipboardData?.getData("text")
+                if (!raw) return
+                const converted = raw.replace(/\\n/g, "\n")
+                if (converted !== raw) {
+                  e.preventDefault()
+                  const ta = e.currentTarget
+                  const start = ta.selectionStart
+                  const end = ta.selectionEnd
+                  const before = ta.value.slice(0, start)
+                  const after = ta.value.slice(end)
+                  const newVal = before + converted + after
+                  ta.value = newVal
+                  setText(newVal)
+                  ta.selectionStart = ta.selectionEnd = start + converted.length
+                }
+              }}
               spellcheck={false}
               placeholder="Start writing…"
             >{text()}</textarea>
@@ -526,7 +554,6 @@ export default function Page() {
             <div class="md-label"><span class="num">02</span>read</div>
             <article
               class="md-preview"
-              // biome-ignore lint/security/noDangerouslySetInnerHtml: trusted local input
               innerHTML={html()}
             />
           </Resizable.Panel>
