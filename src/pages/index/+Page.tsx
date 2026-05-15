@@ -2,14 +2,27 @@ import Resizable from "corvu/resizable"
 import { marked } from "marked"
 import markedAlert from "marked-alert"
 import { createMemo, createSignal, onMount, Show } from "solid-js"
+import TurndownService from "turndown"
 import { useMetadata } from "vike-metadata-solid"
 import { IconGithub } from "@/assets/icons"
 import { useTheme } from "@/contexts/theme.context"
 import { Tippy } from "@/lib/solid-tippy/tippy"
+import { type TiptapControls, TiptapEditor } from "@/lib/solid-tiptap/tiptap"
 import getTitle from "@/utils/get-title"
 
 marked.setOptions({ gfm: true, breaks: true })
 marked.use(markedAlert())
+
+type EditorMode = "split" | "unified"
+const MODE_KEY = "mdedit-mode"
+
+function writeMode(mode: EditorMode) {
+  try {
+    localStorage.setItem(MODE_KEY, mode)
+  } catch {
+    /* ignore */
+  }
+}
 
 function sanitize(html: string): string {
   if (typeof DOMParser !== "undefined") {
@@ -20,6 +33,37 @@ function sanitize(html: string): string {
     return doc.body.innerHTML
   }
   return html.replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, "")
+}
+
+const tdService = new TurndownService({
+  headingStyle: "atx",
+  hr: "---",
+  bulletListMarker: "-",
+  codeBlockStyle: "fenced",
+  emDelimiter: "*",
+})
+
+tdService.addRule("alert", {
+  filter: (node) => node instanceof HTMLElement && node.classList.contains("markdown-alert"),
+  replacement: (_content, node) => {
+    const el = node as HTMLElement
+    const type = el.getAttribute("data-alert-type") ?? "note"
+    const bodyEl = el.querySelector<HTMLElement>(".markdown-alert-body")
+    if (!bodyEl) return _content
+
+    const bodyHtml = bodyEl.innerHTML
+    const bodyMd = tdService.turndown(bodyHtml)
+    const lines = bodyMd.trim().split("\n")
+    const result = [`> [!${type.toUpperCase()}]`]
+    for (const line of lines) {
+      result.push(line ? `> ${line}` : ">")
+    }
+    return `\n\n${result.join("\n")}\n\n`
+  },
+})
+
+function stripTags(html: string): string {
+  return html.replace(/<[^>]+>/g, "")
 }
 
 const DEFAULT_MD = `# A quiet place to write.
@@ -69,18 +113,116 @@ export default function Page() {
 
   const { theme, toggleTheme } = useTheme()
   const [text, setText] = createSignal(DEFAULT_MD)
+  const [mode, setMode] = createSignal<EditorMode>("unified")
+
+  function applyMode(m: EditorMode) {
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.editorMode = m
+    }
+    writeMode(m)
+  }
+  const [splitRightHtml, setSplitRightHtml] = createSignal(sanitize(marked.parse(text()) as string))
+  const [unifiedHtml, setUnifiedHtml] = createSignal(sanitize(marked.parse(text()) as string))
+
+  let splitRightControls: TiptapControls | undefined
+  let unifiedControls: TiptapControls | undefined
+
+  let textareaRef: HTMLTextAreaElement | undefined
+  let rightPaneRef: HTMLDivElement | undefined
+  let isSyncingScroll = false
+  let leftSyncTimer: ReturnType<typeof setTimeout> | null = null
 
   onMount(() => {
+    const dom = document.documentElement.dataset.editorMode
+    if ((dom === "split" || dom === "unified") && dom !== mode()) {
+      setMode(dom)
+    }
+
     const params = new URLSearchParams(window.location.search)
     const content = params.get("content")
-    if (content !== null) setText(content)
+    if (content !== null) {
+      setText(content)
+      const html = sanitize(marked.parse(content) as string)
+      setSplitRightHtml(html)
+      setUnifiedHtml(html)
+      splitRightControls?.setContent(html)
+      unifiedControls?.setContent(html)
+    }
   })
 
-  const html = createMemo(() => sanitize(marked.parse(text()) as string))
+  const handleTextareaInput = (value: string) => {
+    setText(value)
+    if (leftSyncTimer) clearTimeout(leftSyncTimer)
+    leftSyncTimer = setTimeout(() => {
+      const html = sanitize(marked.parse(value) as string)
+      setSplitRightHtml(html)
+      splitRightControls?.setContent(html)
+      leftSyncTimer = null
+    }, 400)
+  }
+
+  const handleRightSplitUpdate = (html: string) => {
+    if (leftSyncTimer) {
+      clearTimeout(leftSyncTimer)
+      leftSyncTimer = null
+    }
+    setSplitRightHtml(html)
+    const newText = tdService.turndown(html)
+    setText(newText)
+    if (textareaRef) textareaRef.value = newText
+  }
+
+  const handleUnifiedUpdate = (html: string) => {
+    setUnifiedHtml(html)
+  }
+
+  const handleLeftScroll = () => {
+    if (isSyncingScroll || !textareaRef || !rightPaneRef) return
+    const el = textareaRef
+    const ratio = el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)
+    isSyncingScroll = true
+    rightPaneRef.scrollTop =
+      ratio * Math.max(0, rightPaneRef.scrollHeight - rightPaneRef.clientHeight)
+    requestAnimationFrame(() => {
+      isSyncingScroll = false
+    })
+  }
+
+  const handleRightScroll = () => {
+    if (isSyncingScroll || !textareaRef || !rightPaneRef) return
+    const el = rightPaneRef
+    const ratio = el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)
+    isSyncingScroll = true
+    textareaRef.scrollTop = ratio * Math.max(0, textareaRef.scrollHeight - textareaRef.clientHeight)
+    requestAnimationFrame(() => {
+      isSyncingScroll = false
+    })
+  }
+
+  const toggleMode = () => {
+    if (mode() === "unified") {
+      const md = tdService.turndown(unifiedHtml())
+      setText(md)
+      const html = sanitize(marked.parse(md) as string)
+      setSplitRightHtml(html)
+      splitRightControls?.setContent(html)
+      applyMode("split")
+      setMode("split")
+    } else {
+      const html = sanitize(marked.parse(text()) as string)
+      setUnifiedHtml(html)
+      unifiedControls?.setContent(html)
+      applyMode("unified")
+      setMode("unified")
+    }
+  }
+
+  const liveHtml = createMemo(() => (mode() === "split" ? splitRightHtml() : unifiedHtml()))
   const words = createMemo(() => {
-    const t = text().trim()
-    return t ? t.split(/\s+/).length : 0
+    const stripped = stripTags(liveHtml()).trim()
+    return stripped ? stripped.split(/\s+/).length : 0
   })
+  const chars = createMemo(() => stripTags(liveHtml()).length)
 
   return (
     <>
@@ -163,7 +305,7 @@ export default function Page() {
           text-transform: uppercase;
           color: var(--muted);
           display: flex;
-          gap: 1.5rem;
+          gap: 1rem;
           align-items: center;
         }
         .md-meta b {
@@ -175,6 +317,20 @@ export default function Page() {
           display: flex;
           min-height: 0;
           width: 100%;
+        }
+        [data-editor-mode="unified"] .md-grid {
+          display: none;
+        }
+
+        .md-unified {
+          display: none;
+          min-height: 0;
+          height: 100%;
+          overflow: auto;
+          position: relative;
+        }
+        [data-editor-mode="unified"] .md-unified {
+          display: block;
         }
 
         .md-pane {
@@ -427,10 +583,216 @@ export default function Page() {
           font-size: 0.7rem;
           line-height: 1;
           transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+          gap: 0;
+          padding: 0;
         }
         .md-iconbtn:hover { color: var(--accent); border-color: var(--accent); }
         .md-iconbtn svg { width: 14px; height: 14px; }
+        .md-iconbtn.active {
+          color: var(--accent);
+          border-color: var(--accent);
+          background: var(--paper-2);
+        }
 
+        /* ---- Tiptap editor (used in both modes) ---- */
+
+        .md-tiptap-editor {
+          font-family: 'Newsreader', Georgia, serif;
+          font-size: 17px;
+          line-height: 1.65;
+          color: var(--ink);
+          outline: none;
+          min-height: 100%;
+          caret-color: var(--accent);
+        }
+
+        .md-split-tiptap {
+          padding: 0 2rem 3rem;
+        }
+
+        .md-unified-tiptap {
+          padding: 0 2.25rem 4rem;
+          max-width: 42em;
+          margin: 0 auto;
+        }
+
+        .md-tiptap-editor p.is-editor-empty:first-child::before {
+          content: attr(data-placeholder);
+          color: var(--muted);
+          pointer-events: none;
+          float: left;
+          height: 0;
+          font-style: italic;
+        }
+
+        .md-tiptap-editor h1,
+        .md-tiptap-editor h2,
+        .md-tiptap-editor h3,
+        .md-tiptap-editor h4,
+        .md-tiptap-editor h5,
+        .md-tiptap-editor h6 {
+          font-family: 'Instrument Serif', Georgia, serif;
+          font-weight: 400;
+          letter-spacing: 0.002em;
+          line-height: 1.15;
+          margin: 1.8em 0 0.5em;
+          color: var(--ink);
+        }
+        .md-tiptap-editor h1 { font-size: 2.4rem; margin-top: 0.6em; }
+        .md-tiptap-editor h2 {
+          font-size: 1.7rem;
+          padding-bottom: 0.25em;
+          border-bottom: 1px solid var(--rule);
+        }
+        .md-tiptap-editor h3 { font-size: 1.35rem; font-style: italic; }
+
+        .md-tiptap-editor p { margin: 0 0 1.05em; }
+        .md-tiptap-editor a {
+          color: var(--accent);
+          text-decoration: none;
+          border-bottom: 1px solid currentColor;
+          padding-bottom: 1px;
+        }
+        .md-tiptap-editor strong { font-weight: 600; }
+        .md-tiptap-editor em { font-style: italic; }
+
+        .md-tiptap-editor ul,
+        .md-tiptap-editor ol {
+          padding-left: 1.25em;
+          margin: 0 0 1.1em;
+        }
+        .md-tiptap-editor li { margin: 0.25em 0; }
+        .md-tiptap-editor ul li::marker { color: var(--accent); }
+
+        .md-tiptap-editor blockquote {
+          margin: 1.4em 0;
+          padding: 0.1em 0 0.1em 1.25em;
+          border-left: 2px solid var(--accent);
+          font-style: italic;
+          color: var(--ink-soft);
+        }
+
+        .md-tiptap-editor hr {
+          border: 0;
+          border-top: 1px solid var(--rule);
+          margin: 2.2em 0;
+        }
+
+        .md-tiptap-editor code {
+          font-family: 'JetBrains Mono', ui-monospace, monospace;
+          font-size: 0.85em;
+          background: var(--paper-2);
+          padding: 0.1em 0.4em;
+          border-radius: 3px;
+        }
+        .md-tiptap-editor pre {
+          background: var(--paper-2);
+          border: 1px solid var(--rule);
+          border-radius: 4px;
+          padding: 1em 1.1em;
+          overflow-x: auto;
+          margin: 1.3em 0;
+          line-height: 1.6;
+        }
+        .md-tiptap-editor pre code {
+          background: transparent;
+          padding: 0;
+          font-size: 13px;
+        }
+
+        .md-tiptap-editor table {
+          width: 100%;
+          border-collapse: collapse;
+          margin: 1.4em 0;
+          font-size: 0.95em;
+        }
+        .md-tiptap-editor th,
+        .md-tiptap-editor td {
+          padding: 0.55em 0.85em;
+          border-bottom: 1px solid var(--rule);
+          text-align: left;
+        }
+        .md-tiptap-editor th {
+          font-family: 'JetBrains Mono', monospace;
+          font-size: 0.7rem;
+          font-weight: 500;
+          letter-spacing: 0.12em;
+          text-transform: uppercase;
+          color: var(--muted);
+          border-bottom: 1px solid var(--ink-soft);
+        }
+
+        .md-tiptap-editor img { max-width: 100%; border-radius: 3px; }
+
+        .md-tiptap-editor .markdown-alert {
+          margin: 1.4em 0;
+          padding: 0.85em 1.1em 0.95em;
+          border-left: 2px solid var(--alert-color, var(--accent));
+          background: var(--alert-bg, var(--paper-2));
+          border-radius: 0 4px 4px 0;
+          font-style: normal;
+          color: var(--ink);
+        }
+        .md-tiptap-editor .markdown-alert p {
+          margin: 0.25em 0;
+          font-style: normal;
+        }
+        .md-tiptap-editor .markdown-alert p:last-child {
+          margin-bottom: 0;
+        }
+        .md-tiptap-editor .markdown-alert-title {
+          font-family: 'JetBrains Mono', monospace;
+          font-size: 0.68rem;
+          font-weight: 500;
+          letter-spacing: 0.18em;
+          text-transform: uppercase;
+          color: var(--alert-color, var(--accent));
+          margin-bottom: 0.45em;
+          user-select: none;
+        }
+        .md-tiptap-editor .markdown-alert-body {
+        }
+        .md-tiptap-editor .markdown-alert-note {
+          --alert-color: #2563a8;
+          --alert-bg: #eaf1f8;
+        }
+        .md-tiptap-editor .markdown-alert-tip {
+          --alert-color: #2f8a4d;
+          --alert-bg: #ebf3ec;
+        }
+        .md-tiptap-editor .markdown-alert-important {
+          --alert-color: #7a3fb0;
+          --alert-bg: #f1ebf6;
+        }
+        .md-tiptap-editor .markdown-alert-warning {
+          --alert-color: #b07a1f;
+          --alert-bg: #f6efe1;
+        }
+        .md-tiptap-editor .markdown-alert-caution {
+          --alert-color: #b4451f;
+          --alert-bg: #f5e8e1;
+        }
+
+        html.dark .md-tiptap-editor .markdown-alert-note {
+          --alert-color: #6aa8e0;
+          --alert-bg: #16222e;
+        }
+        html.dark .md-tiptap-editor .markdown-alert-tip {
+          --alert-color: #6cc486;
+          --alert-bg: #142318;
+        }
+        html.dark .md-tiptap-editor .markdown-alert-important {
+          --alert-color: #b78bd9;
+          --alert-bg: #211827;
+        }
+        html.dark .md-tiptap-editor .markdown-alert-warning {
+          --alert-color: #d9a256;
+          --alert-bg: #261d10;
+        }
+        html.dark .md-tiptap-editor .markdown-alert-caution {
+          --alert-color: #e87a4a;
+          --alert-bg: #271510;
+        }
 
         .md-footer {
           display: flex;
@@ -457,14 +819,16 @@ export default function Page() {
           .md-handle { display: none; }
           .md-header { padding: 1rem 1.25rem 0.75rem; }
           .md-footer { padding: 0.7rem 1.25rem; }
-          .md-label, .md-textarea, .md-preview { padding-left: 1.25rem; padding-right: 1.25rem; }
+          .md-label, .md-tiptap-editor, .md-textarea { padding-left: 1.25rem; padding-right: 1.25rem; }
+          .md-label { padding-left: 1.25rem !important; padding-right: 1.25rem !important; }
         }
       `}</style>
 
       <div class="md-shell">
         <header class="md-header">
           <div class="md-brand">
-            mdedit<span class="dot" />
+            mdedit
+            <span class="dot" />
           </div>
           <div class="md-meta">
             <a
@@ -487,14 +851,64 @@ export default function Page() {
               <Show
                 when={theme() === "dark"}
                 fallback={
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
                     <circle cx="12" cy="12" r="4" />
                     <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
                   </svg>
                 }
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
                   <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                </svg>
+              </Show>
+            </button>
+            <button
+              type="button"
+              class="md-iconbtn"
+              classList={{ active: mode() === "split" }}
+              aria-label={`Switch to ${mode() === "unified" ? "split" : "unified"} editor`}
+              title={`Switch to ${mode() === "unified" ? "split" : "unified"} editor`}
+              onClick={toggleMode}
+            >
+              <Show
+                when={mode() === "split"}
+                fallback={
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <rect x="3" y="3" width="18" height="18" rx="2" />
+                  </svg>
+                }
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect x="3" y="3" width="7" height="18" rx="1" />
+                  <rect x="14" y="3" width="7" height="18" rx="1" />
                 </svg>
               </Show>
             </button>
@@ -503,19 +917,17 @@ export default function Page() {
               content={
                 <div>
                   <h4>How to use</h4>
-                  <p>Type markdown on the left, see it rendered on the right.</p>
                   <p>
-                    Pass <code>?content=</code> in the URL to prefill the editor —
-                    handy for sharing a snippet via link.
+                    Type on the left, read on the right — or switch to unified Notion-style editing.
+                  </p>
+                  <p>
+                    Pass <code>?content=</code> in the URL to prefill the editor &mdash; handy for
+                    sharing a snippet via link.
                   </p>
                 </div>
               }
             >
-              <button
-                type="button"
-                class="md-iconbtn"
-                aria-label="How to use"
-              >
+              <button type="button" class="md-iconbtn" aria-label="How to use">
                 ?
               </button>
             </Tippy>
@@ -524,10 +936,14 @@ export default function Page() {
 
         <Resizable class="md-grid">
           <Resizable.Panel initialSize={0.5} minSize={0.2} class="md-pane">
-            <div class="md-label"><span class="num">01</span>write</div>
+            <div class="md-label">
+              <span class="num">01</span>write
+            </div>
             <textarea
+              ref={textareaRef}
               class="md-textarea"
-              onInput={(e) => setText(e.currentTarget.value)}
+              onInput={(e) => handleTextareaInput(e.currentTarget.value)}
+              onScroll={handleLeftScroll}
               onPaste={(e) => {
                 const raw = e.clipboardData?.getData("text")
                 if (!raw) return
@@ -541,28 +957,70 @@ export default function Page() {
                   const after = ta.value.slice(end)
                   const newVal = before + converted + after
                   ta.value = newVal
-                  setText(newVal)
+                  handleTextareaInput(newVal)
                   ta.selectionStart = ta.selectionEnd = start + converted.length
                 }
               }}
               spellcheck={false}
               placeholder="Start writing…"
-            >{text()}</textarea>
+            >
+              {text()}
+            </textarea>
           </Resizable.Panel>
           <Resizable.Handle class="md-handle" aria-label="Resize panes" />
-          <Resizable.Panel initialSize={0.5} minSize={0.2} class="md-pane">
-            <div class="md-label"><span class="num">02</span>read</div>
-            <article
-              class="md-preview"
-              innerHTML={html()}
+          <Resizable.Panel
+            initialSize={0.5}
+            minSize={0.2}
+            class="md-pane"
+            ref={rightPaneRef}
+            onScroll={handleRightScroll}
+          >
+            <div class="md-label">
+              <span class="num">02</span>read
+            </div>
+            <TiptapEditor
+              content={sanitize(marked.parse(text()) as string)}
+              onUpdate={handleRightSplitUpdate}
+              onEditorReady={(c) => {
+                splitRightControls = c
+              }}
+              placeholder="Start writing…"
+              class="md-split-tiptap"
             />
           </Resizable.Panel>
         </Resizable>
 
+        <div class="md-unified">
+          <div class="md-label">
+            <span class="num">01</span>edit
+          </div>
+          <TiptapEditor
+            content={sanitize(marked.parse(text()) as string)}
+            onUpdate={handleUnifiedUpdate}
+            onEditorReady={(c) => {
+              unifiedControls = c
+            }}
+            placeholder="Start writing…"
+            class="md-unified-tiptap"
+          />
+        </div>
+
         <footer class="md-footer">
-          <span>{words()} words · {text().length} chars</span>
+          <span>
+            {words()} words · {chars()} chars
+          </span>
           <span class="right">
-            <span>made by <a class="key" href="https://github.com/blankeos" target="_blank" rel="noopener noreferrer">blankeos</a></span>
+            <span>
+              made by{" "}
+              <a
+                class="key"
+                href="https://github.com/blankeos"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                blankeos
+              </a>
+            </span>
             <span>mit</span>
           </span>
         </footer>

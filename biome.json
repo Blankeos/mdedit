@@ -8,7 +8,15 @@
     "lineWidth": 100
   },
   "files": {
-    "includes": ["**", "!dist/**/*", "!**/*.js", "!**/*.cjs", "!**/*.mjs", "!src/route-tree.gen.ts"]
+    "includes": [
+      "**",
+      "!dist/**/*",
+      "!**/*.js",
+      "!**/*.cjs",
+      "!**/*.mjs",
+      "!src/route-tree.gen.ts",
+      "!.devrefs/references"
+    ]
   },
   "linter": {
     "enabled": true,

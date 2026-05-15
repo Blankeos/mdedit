@@ -67,9 +67,7 @@ function ensureTsconfigExclude(tsconfigFile: string, pattern: string) {
     }
     const trimmed = inner.replace(/\s+$/, "")
     const hasItems = trimmed.replace(/[,\s]/g, "").length > 0
-    const insertion = hasItems
-      ? (trimmed.endsWith(",") ? ` ${quoted},` : `, ${quoted}`)
-      : quoted
+    const insertion = hasItems ? (trimmed.endsWith(",") ? ` ${quoted},` : `, ${quoted}`) : quoted
     const next = text.slice(0, arrStart) + trimmed + insertion + text.slice(i)
     writeFileSync(tsconfigFile, next)
     console.log(`✓ Added ${pattern} to ${tsconfigFile} exclude`)

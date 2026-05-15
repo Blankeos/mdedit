@@ -1,0 +1,7 @@
+# DevRefs makes cloning/updating references for agents seamless and fast.
+# Edit this file directly, or use `devrefs add <id> <description>` to add entries.
+references:
+  - id: blankeos/solid-launch
+    description: "production fully-featured use of solidjs and this template"
+    remote: https://github.com/blankeos/solid-launch.git
+    branch: main
