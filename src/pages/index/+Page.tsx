@@ -747,8 +747,26 @@ export default function Page() {
         openFind()
       }
     }
+    const flushDraft = () => {
+      if (!hydrated()) return
+      if (saveTimer) {
+        clearTimeout(saveTimer)
+        saveTimer = undefined
+      }
+      writeDraft(text())
+      setSaveState("saved")
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flushDraft()
+    }
     window.addEventListener("keydown", onKeyDown)
-    onCleanup(() => window.removeEventListener("keydown", onKeyDown))
+    window.addEventListener("pagehide", flushDraft)
+    document.addEventListener("visibilitychange", onVisibility)
+    onCleanup(() => {
+      window.removeEventListener("keydown", onKeyDown)
+      window.removeEventListener("pagehide", flushDraft)
+      document.removeEventListener("visibilitychange", onVisibility)
+    })
   })
 
   createEffect(() => {
@@ -759,6 +777,7 @@ export default function Page() {
     saveTimer = setTimeout(() => {
       writeDraft(value)
       setSaveState("saved")
+      saveTimer = undefined
     }, 350)
   })
 
