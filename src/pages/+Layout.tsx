@@ -4,7 +4,7 @@ import "@/lib/solid-tippy/tippy.css"
 import { themeInitScript } from "@/contexts/theme.context"
 import getTitle from "@/utils/get-title"
 
-export const editorModeInitScript = `
+const editorModeInitScript = `
 (function() {
   var key = "mdedit-mode"
   var saved = null
@@ -19,7 +19,8 @@ export const editorModeInitScript = `
 
 useMetadata.setGlobalDefaults({
   title: getTitle("mdedit"),
-  description: "A very fast GitHub-flavored markdown editor.",
+  description:
+    "A very fast GitHub-flavored markdown editor. Write, preview, and open markdown links right in your browser.",
   otherJSX: () => (
     <>
       <script innerHTML={themeInitScript} />

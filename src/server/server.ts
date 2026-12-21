@@ -3,13 +3,26 @@ import { Hono } from "hono"
 import { HTTPException } from "hono/http-exception"
 import { privateEnv } from "@/env.private"
 import { appRouter } from "./_app"
-import type { ApiErrorResponse } from "./lib/error"
+import { fetchMarkdownFromLink, linkError } from "./fetch-url"
+import { ApiError, type ApiErrorResponse } from "./lib/error"
 
 const app = new Hono()
 
 // Health checks
 app.get("/up", async (c) => {
   return c.newResponse("🟢 UP", { status: 200 })
+})
+
+// Open a markdown/text link into the editor. Only public hosts, text files, size-capped.
+app.get("/api/fetch", async (c) => {
+  const url = c.req.query("url") ?? ""
+  if (!url.trim()) throw ApiError.BadRequest("Paste a link first.")
+  try {
+    const result = await fetchMarkdownFromLink(url)
+    return c.json(result)
+  } catch (failure) {
+    throw linkError(failure)
+  }
 })
 
 // For the Backend APIs

@@ -1,4 +1,4 @@
-import { type Accessor, createEffect, createSignal } from "solid-js"
+import { createSignal } from "solid-js"
 
 /**
  * Blocking init script — must be inlined in `<head>` to avoid FOUC.
@@ -23,33 +23,42 @@ export type Theme = (typeof themes)[number]
 
 const STORAGE_KEY = "mdedit-theme"
 
-function readInitial(): Theme {
-  if (typeof document === "undefined") return "light"
-  return document.documentElement.classList.contains("dark") ? "dark" : "light"
-}
+// Always start "light" on server and client so hydration matches the prerendered HTML.
+// The pre-paint script already put the real theme class on <html>; useTheme().syncTheme()
+// (called on mount) moves this signal to it.
+const [theme, setThemeSignal] = createSignal<Theme>("light")
 
-const [theme, setThemeRaw] = createSignal<Theme>(readInitial())
-
-createEffect(() => {
+function applyTheme(t: Theme) {
   if (typeof document === "undefined") return
-  const t = theme()
-  themes.forEach((name) => {
+  for (const name of themes) {
     if (name === t) document.documentElement.classList.add(name)
     else document.documentElement.classList.remove(name)
-  })
+  }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(t))
-  } catch (_e) {}
-})
+  } catch {
+    /* ignore */
+  }
+}
 
 export function useTheme(): {
-  theme: Accessor<Theme>
+  theme: () => Theme
   setTheme: (t: Theme) => void
   toggleTheme: () => void
+  syncTheme: () => void
 } {
+  const setTheme = (t: Theme) => {
+    setThemeSignal(t)
+    applyTheme(t)
+  }
   return {
     theme,
-    setTheme: (t) => setThemeRaw(t),
-    toggleTheme: () => setThemeRaw(theme() === "light" ? "dark" : "light"),
+    setTheme,
+    toggleTheme: () => setTheme(theme() === "light" ? "dark" : "light"),
+    syncTheme: () => {
+      if (typeof document === "undefined") return
+      const actual: Theme = document.documentElement.classList.contains("dark") ? "dark" : "light"
+      if (theme() !== actual) setThemeSignal(actual)
+    },
   }
 }

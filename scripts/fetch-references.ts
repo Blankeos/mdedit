@@ -1,11 +1,17 @@
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { $ } from "bun"
-import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "fs"
-import { join } from "path"
 
 // ============================================================================ //
 //                                    SOURCES                                   //
 // ============================================================================ //
-const sources = [
+type Source = {
+  repo: string
+  branch: string
+  dir: string
+  subdir?: string
+}
+
+const sources: Source[] = [
   {
     repo: "Blankeos/solid-launch",
     branch: "main",
@@ -124,20 +130,6 @@ async function init() {
   }
 
   ensureTsconfigExclude(tsconfigFile, "_tmp_*")
-}
-
-async function clone() {
-  await init()
-  for (const source of sources) {
-    const { repo, branch, subdir, dir } = source
-    if (isNonEmptyDir(dir)) {
-      console.log(`✓ ${dir} already exists, skipping`)
-      continue
-    }
-    console.log(`↓ Cloning ${repo} (${branch}) to ${dir}...`)
-    await gitClone(repo, branch, subdir, dir)
-    console.log(`✓ Cloned ${dir}`)
-  }
 }
 
 async function pull() {
