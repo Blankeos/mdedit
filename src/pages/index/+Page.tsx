@@ -54,7 +54,10 @@ function filenameFor(markdown: string): string {
 }
 
 export default function Page() {
-  useMetadata({ title: getTitle("mdedit") })
+  useMetadata({
+    title: getTitle("mdedit"),
+    viewport: { width: "device-width", initialScale: 1, viewportFit: "cover" },
+  })
 
   const { theme, toggleTheme, syncTheme } = useTheme()
 
@@ -521,7 +524,7 @@ export default function Page() {
               </button>
             </fieldset>
             <a
-              class="md-iconbtn"
+              class="md-iconbtn md-github"
               href="https://github.com/blankeos/mdedit"
               target="_blank"
               rel="noopener noreferrer"
