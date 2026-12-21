@@ -77,6 +77,8 @@ export default function Page() {
   let textareaRef: HTMLTextAreaElement | undefined
   let rightPaneRef: HTMLDivElement | undefined
   let previewRef: HTMLElement | undefined
+  let unifiedPaneRef: HTMLElement | undefined
+  let outlineRef: HTMLDetailsElement | undefined
   let linkDialogRef: HTMLDialogElement | undefined
   let fileInputRef: HTMLInputElement | undefined
   let dialogTrigger: HTMLElement | null = null
@@ -87,6 +89,26 @@ export default function Page() {
   let isSyncingScroll = false
 
   const previewHtml = createMemo(() => renderMarkdown(text()))
+  const previewEmpty = createMemo(() => previewHtml().trim().length === 0)
+  const outline = createMemo(() => {
+    const items: { level: number; text: string; index: number }[] = []
+    const html = previewHtml()
+    const re = /<h([1-3])[^>]*>([\s\S]*?)<\/h\1>/gi
+    let match: RegExpExecArray | null = re.exec(html)
+    while (match && items.length < 40) {
+      const text = match[2]
+        .replace(/<[^>]*>/g, "")
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .trim()
+      items.push({ level: Number(match[1]), text: text || "Untitled", index: items.length })
+      match = re.exec(html)
+    }
+    return items
+  })
   const words = createMemo(() => countWords(previewHtml()))
 
   // Preview task-list checkboxes are rendered by marked without labels; name each from its item text.
@@ -132,6 +154,26 @@ export default function Page() {
     }
   }
 
+  function scrollRatio(el: HTMLElement | undefined | null): number {
+    if (!el) return 0
+    const max = el.scrollHeight - el.clientHeight
+    return max > 0 ? el.scrollTop / max : 0
+  }
+
+  function applyScrollRatio(el: HTMLElement | undefined | null, ratio: number) {
+    if (!el) return
+    const max = el.scrollHeight - el.clientHeight
+    el.scrollTop = ratio * Math.max(0, max)
+  }
+
+  function scrollToHeading(index: number) {
+    const heading = previewRef?.querySelectorAll<HTMLElement>("h1, h2, h3")[index]
+    if (!heading || !rightPaneRef) return
+    // Scroll the pane directly; the pane's scroll handler keeps the source pane in step.
+    rightPaneRef.scrollTop = Math.max(0, heading.offsetTop - 56)
+    if (outlineRef) outlineRef.open = false
+  }
+
   function applyMode(m: EditorMode) {
     setMode(m)
     writeMode(m)
@@ -143,6 +185,7 @@ export default function Page() {
   function switchMode(next: EditorMode) {
     if (next === mode()) return
     if (mode() === "unified") {
+      const ratio = scrollRatio(unifiedPaneRef)
       // Only serialize back to markdown when the rich editor actually changed;
       // viewing and switching back keeps the original markdown formatting intact.
       if (unifiedDirty) {
@@ -152,11 +195,21 @@ export default function Page() {
       }
       unifiedDirty = false
       applyMode("split")
+      requestAnimationFrame(() => {
+        applyScrollRatio(textareaRef, ratio)
+        applyScrollRatio(rightPaneRef, ratio)
+      })
     } else {
+      const sourceEl = rightPaneRef?.offsetParent ? rightPaneRef : textareaRef
+      const ratio = scrollRatio(sourceEl)
       unifiedControls?.setMarkdown(text())
       unifiedDirty = false
       applyMode("unified")
-      requestAnimationFrame(() => unifiedControls?.focus())
+      requestAnimationFrame(() => {
+        unifiedControls?.focus()
+        applyScrollRatio(unifiedPaneRef, ratio)
+        requestAnimationFrame(() => applyScrollRatio(unifiedPaneRef, ratio))
+      })
     }
   }
 
@@ -920,17 +973,55 @@ export default function Page() {
                     </span>
                     Read
                   </h2>
+                  <Show when={outline().length >= 2}>
+                    <details
+                      class="md-outline"
+                      ref={outlineRef}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Escape" || !outlineRef?.open) return
+                        e.preventDefault()
+                        outlineRef.open = false
+                        outlineRef.querySelector("summary")?.focus()
+                      }}
+                    >
+                      <summary>
+                        Outline
+                        <span class="md-outline-count">{outline().length}</span>
+                      </summary>
+                      <nav class="md-outline-list" aria-label="Document outline">
+                        {outline().map((item) => (
+                          <button
+                            type="button"
+                            class="md-outline-item"
+                            data-level={item.level}
+                            onClick={() => scrollToHeading(item.index)}
+                          >
+                            {item.text}
+                          </button>
+                        ))}
+                      </nav>
+                    </details>
+                  </Show>
                 </div>
-                <article
-                  ref={previewRef}
-                  class="md-preview"
-                  aria-label="Preview"
-                  innerHTML={previewHtml()}
-                />
+                <Show
+                  when={!previewEmpty()}
+                  fallback={
+                    <div class="md-empty">
+                      <p>Nothing to preview yet — start writing.</p>
+                    </div>
+                  }
+                >
+                  <article
+                    ref={previewRef}
+                    class="md-preview"
+                    aria-label="Preview"
+                    innerHTML={previewHtml()}
+                  />
+                </Show>
               </Resizable.Panel>
             </Resizable>
 
-            <section class="md-unified" aria-labelledby="edit-label">
+            <section class="md-unified" ref={unifiedPaneRef} aria-labelledby="edit-label">
               <div class="md-unified-inner">
                 <div class="md-pane-head">
                   <h2 class="md-label" id="edit-label">
