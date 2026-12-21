@@ -18,6 +18,88 @@ type SaveState = "saved" | "saving"
 const MODE_KEY = "mdedit-mode"
 const DRAFT_KEY = "mdedit-doc"
 const MAX_IMPORT_BYTES = 1_500_000
+const LINK_TIMEOUT_MS = 9000
+
+type LinkFailureReason = "network" | "http" | "not-text" | "too-large" | "empty"
+type LinkResult =
+  | { ok: true; content: string; url: string }
+  | { ok: false; reason: LinkFailureReason; status?: number }
+
+/**
+ * Try the URL straight from the browser first. Raw hosts (raw.githubusercontent.com,
+ * gist.githubusercontent.com, most static file hosts) allow CORS, so this also works on the
+ * static deployment where /api/fetch doesn't exist.
+ */
+async function fetchLinkDirect(url: string): Promise<LinkResult> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), LINK_TIMEOUT_MS)
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: "text/plain, text/markdown;q=0.9, */*;q=0.5" },
+      redirect: "follow",
+    })
+    if (!res.ok) return { ok: false, reason: "http", status: res.status }
+    const declared = Number(res.headers.get("content-length") ?? "")
+    if (Number.isFinite(declared) && declared > MAX_IMPORT_BYTES) {
+      return { ok: false, reason: "too-large" }
+    }
+    const type = (res.headers.get("content-type") ?? "").toLowerCase()
+    if (type.includes("text/html") || type.includes("application/xhtml")) {
+      return { ok: false, reason: "not-text" }
+    }
+    const content = await res.text()
+    if (content.length > MAX_IMPORT_BYTES) return { ok: false, reason: "too-large" }
+    if (/^\s*<(?:!doctype html|html[\s>])/i.test(content) || !content.trim()) {
+      return { ok: false, reason: "not-text" }
+    }
+    return { ok: true, content, url: res.url || url }
+  } catch {
+    return { ok: false, reason: "network" }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Fall back to the server proxy only when a real server answers with JSON. On a static host
+ * (Cloudflare Pages) /api/fetch returns an HTML 404 page, which is treated as "unavailable".
+ */
+async function fetchLinkViaServer(
+  url: string
+): Promise<{ ok: true; content: string; url: string } | { ok: false; message?: string }> {
+  try {
+    const res = await fetch(`/api/fetch?url=${encodeURIComponent(url)}`)
+    const type = (res.headers.get("content-type") ?? "").toLowerCase()
+    if (!type.includes("json")) return { ok: false }
+    const data = (await res.json().catch(() => null)) as {
+      content?: unknown
+      url?: unknown
+      error?: { message?: string }
+    } | null
+    if (!res.ok) {
+      return { ok: false, message: data?.error?.message }
+    }
+    if (!data || typeof data.content !== "string") {
+      return { ok: false, message: "That link didn't return any text." }
+    }
+    return { ok: true, content: data.content, url: typeof data.url === "string" ? data.url : url }
+  } catch {
+    return { ok: false }
+  }
+}
+
+function linkFailureMessage(failure: Extract<LinkResult, { ok: false }>): string {
+  if (failure.reason === "too-large") return "That file is too large to open here (max 1.5 MB)."
+  if (failure.reason === "not-text") return "That link isn't a markdown or text file."
+  if (failure.reason === "empty") return "That link didn't return any text."
+  if (failure.reason === "http") {
+    return failure.status === 404
+      ? "Couldn't find that link (404)."
+      : `Couldn't open that link (${failure.status ?? "error"}).`
+  }
+  return "Couldn't read that link here. The host may block cross-origin requests — try a raw or GitHub link."
+}
 
 function writeMode(mode: EditorMode) {
   try {
@@ -228,32 +310,27 @@ export default function Page() {
     setLinkBusy(true)
     setLinkError("")
     try {
-      const res = await fetch(`/api/fetch?url=${encodeURIComponent(normalized)}`)
-      const data = (await res.json().catch(() => null)) as
-        | { content: string; url: string }
-        | { error?: { message?: string } }
-        | null
-      if (!res.ok) {
-        const message =
-          data && "error" in data && data.error?.message
-            ? data.error.message
-            : `Couldn't open that link (${res.status}).`
-        setLinkError(message)
-        return false
+      let doc: { content: string; url: string } | null = null
+      const direct = await fetchLinkDirect(normalized)
+      if (direct.ok) {
+        doc = { content: direct.content, url: direct.url }
+      } else {
+        const viaServer = await fetchLinkViaServer(normalized)
+        if (viaServer.ok) doc = { content: viaServer.content, url: viaServer.url }
+        else if (viaServer.message) {
+          setLinkError(viaServer.message)
+          return false
+        } else {
+          setLinkError(linkFailureMessage(direct))
+          return false
+        }
       }
-      if (!data || !("content" in data) || typeof data.content !== "string") {
-        setLinkError("That link didn't return any text.")
-        return false
-      }
-      setDocument(data.content)
-      setSourceUrl(data.url)
+      setDocument(doc.content)
+      setSourceUrl(doc.url)
       setLinkInput("")
       if (!opts.keepDialog && linkDialogRef?.open) linkDialogRef.close()
       notify("Opened from link")
       return true
-    } catch {
-      setLinkError("Couldn't reach the server to open that link.")
-      return false
     } finally {
       setLinkBusy(false)
     }
