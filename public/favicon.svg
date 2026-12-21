@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="mdedit">
+  <title>mdedit</title>
+  <!-- Editorial mark: italic serif "m" with a rust full stop on warm paper. -->
+  <style>
+    .tile { fill: #f6f2e9; }
+    .edge { stroke: #1c1917; stroke-opacity: 0.16; }
+    .ink { fill: #1c1917; }
+    .dot { fill: #b4451f; }
+    @media (prefers-color-scheme: dark) {
+      .tile { fill: #16140f; }
+      .edge { stroke: #ece6d6; stroke-opacity: 0.2; }
+      .ink { fill: #ece6d6; }
+      .dot { fill: #e87a4a; }
+    }
+  </style>
+  <rect class="tile" x="2" y="2" width="60" height="60" rx="14" />
+  <rect class="edge" x="2.5" y="2.5" width="59" height="59" rx="13.5" fill="none" stroke-width="0.75" />
+  <text
+    class="ink"
+    x="26.75"
+    y="42.25"
+    font-family="'Instrument Serif', Georgia, 'Times New Roman', serif"
+    font-style="italic"
+    font-size="43.75"
+    text-anchor="middle"
+  >m</text>
+  <circle class="dot" cx="49.6" cy="40.25" r="3.25" />
+</svg>
