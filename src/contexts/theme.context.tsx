@@ -27,13 +27,28 @@ const STORAGE_KEY = "mdedit-theme"
 // The pre-paint script already put the real theme class on <html>; useTheme().syncTheme()
 // (called on mount) moves this signal to it.
 const [theme, setThemeSignal] = createSignal<Theme>("light")
+let watchingSystemTheme = false
 
-function applyTheme(t: Theme) {
+function applyThemeClass(t: Theme) {
   if (typeof document === "undefined") return
   for (const name of themes) {
     if (name === t) document.documentElement.classList.add(name)
     else document.documentElement.classList.remove(name)
   }
+}
+
+function savedTheme(): Theme | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")
+    return raw === "light" || raw === "dark" ? raw : null
+  } catch {
+    return null
+  }
+}
+
+function applyTheme(t: Theme) {
+  setThemeSignal(t)
+  applyThemeClass(t)
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(t))
   } catch {
@@ -47,18 +62,31 @@ export function useTheme(): {
   toggleTheme: () => void
   syncTheme: () => void
 } {
-  const setTheme = (t: Theme) => {
-    setThemeSignal(t)
-    applyTheme(t)
-  }
   return {
     theme,
-    setTheme,
-    toggleTheme: () => setTheme(theme() === "light" ? "dark" : "light"),
+    setTheme: (t) => applyTheme(t),
+    toggleTheme: () => applyTheme(theme() === "light" ? "dark" : "light"),
     syncTheme: () => {
       if (typeof document === "undefined") return
       const actual: Theme = document.documentElement.classList.contains("dark") ? "dark" : "light"
       if (theme() !== actual) setThemeSignal(actual)
+
+      // If the visitor hasn't picked a theme, follow the OS while the page is open.
+      if (!watchingSystemTheme && typeof window.matchMedia === "function") {
+        watchingSystemTheme = true
+        const media = window.matchMedia("(prefers-color-scheme: dark)")
+        const onChange = (event: MediaQueryListEvent) => {
+          if (savedTheme() !== null) return
+          const next: Theme = event.matches ? "dark" : "light"
+          setThemeSignal(next)
+          applyThemeClass(next)
+        }
+        if (typeof media.addEventListener === "function") {
+          media.addEventListener("change", onChange)
+        } else if (typeof media.addListener === "function") {
+          media.addListener(onChange)
+        }
+      }
     },
   }
 }
