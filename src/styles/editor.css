@@ -591,14 +591,24 @@ input {
 .md-tiptap-editor ul[data-type="taskList"] {
   padding-left: 0.2em;
 }
+.md-tiptap-editor ul[data-type="taskList"] li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+}
 .md-tiptap-editor ul[data-type="taskList"] li > label {
-  margin-right: 0.5em;
+  flex: 0 0 auto;
+  margin-right: 0;
 }
 .md-tiptap-editor ul[data-type="taskList"] li > label input {
   pointer-events: none;
 }
 .md-tiptap-editor ul[data-type="taskList"] li > div {
-  display: inline;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.md-tiptap-editor ul[data-type="taskList"] li > div > p {
+  margin: 0;
 }
 .md-tiptap-editor ul[data-type="taskList"] li[data-checked="true"] > div {
   color: var(--muted);
@@ -1171,7 +1181,8 @@ html.dark .md-btn.primary:hover {
     height: 17px;
   }
   .md-modes button {
-    padding: 0.48rem 0.55rem;
+    min-height: 36px;
+    padding: 0.3rem 0.55rem;
     font-size: 0.62rem;
     letter-spacing: 0.1em;
   }
@@ -1183,7 +1194,7 @@ html.dark .md-btn.primary:hover {
     overflow-x: visible;
   }
   .md-actbtn {
-    height: 36px;
+    height: 38px;
     padding: 0 0.35rem;
     border-color: color-mix(in srgb, var(--rule) 75%, transparent);
     text-align: center;
@@ -1202,7 +1213,7 @@ html.dark .md-btn.primary:hover {
     display: flex;
   }
   .md-mobile-tabs button {
-    min-height: 38px;
+    min-height: 40px;
     padding: 0 0.5rem;
   }
   .md-pane-head {
@@ -1222,8 +1233,8 @@ html.dark .md-btn.primary:hover {
     justify-content: flex-start;
   }
   .md-fmtbtn {
-    min-width: 34px;
-    height: 36px;
+    min-width: 36px;
+    height: 38px;
     padding: 0 0.35rem;
     font-size: 0.72rem;
   }
@@ -1310,6 +1321,20 @@ html.dark .md-btn.primary:hover {
   }
   .md-toast {
     bottom: calc(3rem + var(--safe-b));
+  }
+}
+
+@media (max-width: 350px) {
+  .md-brand {
+    font-size: 1.42rem;
+  }
+  .md-modes button {
+    padding-left: 0.42rem;
+    padding-right: 0.42rem;
+    letter-spacing: 0.08em;
+  }
+  .md-header {
+    gap: 0.35rem;
   }
 }
 
