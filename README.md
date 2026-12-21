@@ -4,6 +4,8 @@ A very fast, GitHub-flavored markdown editor. Quick and easy — not a startup, 
 
 Made for quickly writing markdown when you need to. Open it, type, done.
 
+**Live:** [mdedit.carlo.tl](https://mdedit.carlo.tl)
+
 ## Features
 
 - ⚡ Instant live preview, or unified Notion-style editing
@@ -30,19 +32,20 @@ Then open the page. Try:
 /?url=https://raw.githubusercontent.com/Blankeos/mdedit/main/README.md
 ```
 
-## Tests
+## How it works
+
+- **Markdown is the source of truth.** Split mode edits the markdown source directly and renders a sanitized live preview. Unified mode edits a rich Tiptap document that parses and serializes back to markdown; if you only view it and switch back, your original formatting is left untouched.
+- **Links:** GitHub/Gist/Bitbucket/GitLab links are normalized to their raw file URLs. The browser fetches the file directly when the host allows it (so static hosting works); when a server is running, `/api/fetch` is used as a fallback with SSRF protections, redirect checks and a 1.5 MB limit.
+- **Drafts:** saved in `localStorage` (`mdedit-doc`, 350 ms debounce). Theme and layout preferences are stored alongside them.
+- **Deployment:** `bun run build` outputs a static app to `dist/client`; `bun run preview` serves it locally.
+
+## Tests & checks
 
 ```sh
-bun test
-bun run check
-bun run lint
-```
-
-## Build
-
-```sh
+bun test        # markdown + link/SSRF unit tests
+bun run check   # tsc --noemit
+bun run lint    # biome
 bun run build
-bun run preview
 ```
 
 ## License
