@@ -3,6 +3,11 @@ import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from
 import { useMetadata } from "vike-metadata-solid"
 import { IconGithub } from "@/assets/icons"
 import { useTheme } from "@/contexts/theme.context"
+import {
+  insertMarkdownLink,
+  toggleLinePrefix as toggleLinePrefixInText,
+  wrapSelection,
+} from "@/lib/editing"
 import { countWords, DEFAULT_MD, readingTime, renderMarkdown } from "@/lib/markdown"
 import { Tippy } from "@/lib/solid-tippy/tippy"
 import { type TiptapControls, TiptapEditor } from "@/lib/solid-tiptap/tiptap"
@@ -463,74 +468,36 @@ export default function Page() {
 
   // ---- Split-view markdown toolbar ---------------------------------------------------------
 
-  function replaceSelection(
-    transform: (
-      before: string,
-      selected: string,
-      after: string
-    ) => { value: string; next: string; selStart: number; selEnd: number }
-  ) {
+  function applyEdit(result: {
+    value: string
+    selectionStart: number
+    selectionEnd: number
+  }) {
     const ta = textareaRef
     if (!ta) return
-    const start = ta.selectionStart
-    const end = ta.selectionEnd
-    const before = ta.value.slice(0, start)
-    const selected = ta.value.slice(start, end)
-    const after = ta.value.slice(end)
-    const result = transform(before, selected, after)
     ta.value = result.value
     setText(result.value)
     if (sourceUrl()) setSourceUrl(null)
     ta.focus()
-    ta.setSelectionRange(result.selStart, result.selEnd)
+    ta.setSelectionRange(result.selectionStart, result.selectionEnd)
   }
 
   function wrap(from: string, to: string, placeholder: string) {
-    replaceSelection((before, selected, after) => {
-      const body = selected || placeholder
-      const value = `${before}${from}${body}${to}${after}`
-      const selStart = before.length + from.length
-      const selEnd = selStart + body.length
-      return { value, next: body, selStart, selEnd }
-    })
+    const ta = textareaRef
+    if (!ta) return
+    applyEdit(wrapSelection(ta.value, ta.selectionStart, ta.selectionEnd, from, to, placeholder))
   }
 
   function insertLink() {
-    replaceSelection((before, selected, after) => {
-      const label = selected || "link text"
-      const value = `${before}[${label}](url)${after}`
-      const urlStart = before.length + label.length + 3
-      return { value, next: "", selStart: urlStart, selEnd: urlStart + 3 }
-    })
+    const ta = textareaRef
+    if (!ta) return
+    applyEdit(insertMarkdownLink(ta.value, ta.selectionStart, ta.selectionEnd))
   }
 
-  function toggleLinePrefix(prefix: string, fallbackPrefix = prefix) {
-    replaceSelection((before, selected, after) => {
-      const lineStart = before.lastIndexOf("\n") + 1
-      const block = selected || ""
-      const lines = (block || "text").split("\n")
-      const allPrefixed = lines.every(
-        (line) => line.trimStart().startsWith(prefix) || line.trim() === ""
-      )
-      const nextLines = lines.map((line) => {
-        if (line.trim() === "" && !block) return line
-        const lead = line.match(/^\s*/)?.[0] ?? ""
-        let rest = line.slice(lead.length)
-        if (allPrefixed) {
-          if (rest.startsWith(prefix)) return lead + rest.slice(prefix.length)
-          return line
-        }
-        if (fallbackPrefix === "## " && /^#{1,6}\s/.test(rest)) {
-          rest = rest.replace(/^#{1,6}\s/, "")
-        }
-        if (rest.startsWith(fallbackPrefix)) return line
-        return lead + prefix + rest
-      })
-      const replacement = nextLines.join("\n")
-      const value = `${before.slice(0, lineStart)}${replacement}${after}`
-      const selStart = lineStart + replacement.length
-      return { value, next: "", selStart, selEnd: selStart }
-    })
+  function toggleLinePrefix(prefix: string) {
+    const ta = textareaRef
+    if (!ta) return
+    applyEdit(toggleLinePrefixInText(ta.value, ta.selectionStart, ta.selectionEnd, prefix))
   }
 
   function handleTextareaKeyDown(e: KeyboardEvent) {
@@ -974,7 +941,7 @@ export default function Page() {
                       aria-label="Heading"
                       tabIndex={-1}
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => toggleLinePrefix("## ", "## ")}
+                      onClick={() => toggleLinePrefix("## ")}
                     >
                       H2
                     </button>
