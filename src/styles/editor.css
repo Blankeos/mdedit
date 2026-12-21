@@ -1321,3 +1321,83 @@ html.dark .md-btn.primary:hover {
     animation: none !important;
   }
 }
+
+/* Find and replace bar */
+.md-findbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.5rem max(clamp(1rem, 3vw, 2rem), var(--safe-r)) 0.5rem
+    max(clamp(1rem, 3vw, 2rem), var(--safe-l));
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper-2);
+  font-family: "JetBrains Mono", monospace;
+  z-index: 3;
+}
+
+.md-findinput {
+  flex: 1 1 9rem;
+  min-width: 0;
+  max-width: 18rem;
+  height: 30px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0 0.55rem;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
+}
+
+.md-findinput::placeholder {
+  color: var(--muted);
+}
+
+.md-replaceinput {
+  flex: 1 1 8rem;
+  max-width: 14rem;
+}
+
+.md-findcount {
+  min-width: 4.5rem;
+  color: var(--muted);
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.md-findbtn[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.md-findsep {
+  width: 1px;
+  height: 18px;
+  margin: 0 0.2rem;
+  background: var(--rule-strong);
+}
+
+.md-findclose {
+  margin-left: auto;
+}
+
+@media (max-width: 760px) {
+  .md-findbar {
+    padding: 0.5rem 1rem;
+  }
+  .md-findinput {
+    flex-basis: 40%;
+    max-width: none;
+    min-height: 36px;
+  }
+  .md-findsep {
+    display: none;
+  }
+  .md-findbtn {
+    min-height: 32px;
+  }
+}

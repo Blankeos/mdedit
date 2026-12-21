@@ -9,6 +9,10 @@ import {
   wrapSelection,
 } from "@/lib/editing"
 import { countWords, DEFAULT_MD, readingTime, renderMarkdown } from "@/lib/markdown"
+import {
+  findMatches as findMatchesInText,
+  replaceAllMatches as replaceAllInText,
+} from "@/lib/search"
 import { Tippy } from "@/lib/solid-tippy/tippy"
 import { type TiptapControls, TiptapEditor } from "@/lib/solid-tiptap/tiptap"
 import { isUrlLike, normalizeMarkdownUrl } from "@/lib/url"
@@ -162,6 +166,13 @@ export default function Page() {
   const [linkError, setLinkError] = createSignal("")
   const [sourceUrl, setSourceUrl] = createSignal<string | null>(null)
 
+  const [findOpen, setFindOpen] = createSignal(false)
+  const [findQuery, setFindQuery] = createSignal("")
+  const [replaceText, setReplaceText] = createSignal("")
+  const [findCase, setFindCase] = createSignal(false)
+  const [findWholeWord, setFindWholeWord] = createSignal(false)
+  const [findIndex, setFindIndex] = createSignal(0)
+
   let textareaRef: HTMLTextAreaElement | undefined
   let rightPaneRef: HTMLDivElement | undefined
   let previewRef: HTMLElement | undefined
@@ -170,6 +181,8 @@ export default function Page() {
   let linkDialogRef: HTMLDialogElement | undefined
   let fileInputRef: HTMLInputElement | undefined
   let dialogTrigger: HTMLElement | null = null
+  let findInputRef: HTMLInputElement | undefined
+  let findTrigger: HTMLElement | null = null
   let unifiedControls: TiptapControls | undefined
   let unifiedDirty = false
   let noticeTimer: ReturnType<typeof setTimeout> | undefined
@@ -198,6 +211,18 @@ export default function Page() {
     return items
   })
   const words = createMemo(() => countWords(previewHtml()))
+  const findMatchesList = createMemo(() =>
+    findMatchesInText(text(), findQuery(), {
+      caseSensitive: findCase(),
+      wholeWord: findWholeWord(),
+    })
+  )
+  const findStatus = createMemo(() => {
+    if (!findQuery()) return ""
+    const total = findMatchesList().length
+    if (total === 0) return "No matches"
+    return `${Math.min(findIndex() + 1, total)} of ${total}`
+  })
 
   // Preview task-list checkboxes are rendered by marked without labels; name each from its item text.
   createEffect(() => {
@@ -515,6 +540,126 @@ export default function Page() {
     }
   }
 
+  // ---- Find & replace -----------------------------------------------------------------
+
+  function findOptions() {
+    return { caseSensitive: findCase(), wholeWord: findWholeWord() }
+  }
+
+  function ensureSplitForFind() {
+    if (mode() === "unified") switchMode("split")
+    if (mobilePane() === "read") setMobilePane("write")
+  }
+
+  function selectMatchAt(index: number) {
+    const list = findMatchesList()
+    if (list.length === 0) {
+      setFindIndex(0)
+      return
+    }
+    const bounded = ((index % list.length) + list.length) % list.length
+    setFindIndex(bounded)
+    const match = list[bounded]
+    const ta = textareaRef
+    if (!match || !ta) return
+    const lineHeight = Number.parseFloat(getComputedStyle(ta).lineHeight || "") || 22
+    const line = ta.value.slice(0, match.start).split("\n").length - 1
+    const targetTop = line * lineHeight
+    if (targetTop < ta.scrollTop || targetTop > ta.scrollTop + ta.clientHeight - lineHeight * 2) {
+      ta.scrollTop = Math.max(0, targetTop - ta.clientHeight / 3)
+    }
+    ta.setSelectionRange(match.start, match.end)
+  }
+
+  function openFind() {
+    findTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (!findOpen()) {
+      const ta = textareaRef
+      const selected = ta ? ta.value.slice(ta.selectionStart, ta.selectionEnd) : ""
+      if (selected && !selected.includes("\n") && selected.length <= 120) {
+        setFindQuery(selected)
+      }
+      setFindIndex(0)
+      setFindOpen(true)
+    }
+    queueMicrotask(() => {
+      ensureSplitForFind()
+      const input = findInputRef
+      if (!input) return
+      input.focus()
+      input.select()
+      if (findQuery()) selectMatchAt(0)
+    })
+  }
+
+  function closeFind() {
+    setFindOpen(false)
+    queueMicrotask(() => {
+      if (findTrigger && document.contains(findTrigger)) findTrigger.focus()
+      else focusEditor()
+      findTrigger = null
+    })
+  }
+
+  function updateFindQuery(value: string) {
+    setFindQuery(value)
+    setFindIndex(0)
+    queueMicrotask(() => selectMatchAt(0))
+  }
+
+  function toggleFindCase() {
+    setFindCase((value) => !value)
+    setFindIndex(0)
+    selectMatchAt(0)
+  }
+
+  function toggleFindWholeWord() {
+    setFindWholeWord((value) => !value)
+    setFindIndex(0)
+    selectMatchAt(0)
+  }
+
+  function stepFind(direction: "next" | "prev") {
+    if (findMatchesList().length === 0) return
+    selectMatchAt(direction === "next" ? findIndex() + 1 : findIndex() - 1)
+  }
+
+  function replaceCurrentMatch() {
+    const list = findMatchesList()
+    if (list.length === 0 || !findQuery()) return
+    const index = Math.min(Math.max(findIndex(), 0), list.length - 1)
+    const match = list[index]
+    if (!match) return
+    const replacement = replaceText()
+    const value = text().slice(0, match.start) + replacement + text().slice(match.end)
+    setDocument(value)
+    if (sourceUrl()) setSourceUrl(null)
+    const nextList = findMatchesInText(value, findQuery(), findOptions())
+    if (nextList.length === 0) {
+      setFindIndex(0)
+      notify("Replaced the last match", 1400)
+      return
+    }
+    const nextPosition = match.start + replacement.length
+    const nextFound = nextList.findIndex((item) => item.start >= nextPosition)
+    selectMatchAt(nextFound === -1 ? 0 : nextFound)
+    notify("Replaced match", 1200)
+  }
+
+  function replaceEveryMatch() {
+    if (!findQuery()) return
+    const result = replaceAllInText(text(), findQuery(), replaceText(), findOptions())
+    if (result.count === 0) {
+      notify("No matches to replace", 1800)
+      return
+    }
+    setDocument(result.value)
+    if (sourceUrl()) setSourceUrl(null)
+    setFindIndex(0)
+    selectMatchAt(0)
+    notify(`Replaced ${result.count} ${result.count === 1 ? "match" : "matches"}`, 1800)
+  }
+
   // ---- Scroll sync --------------------------------------------------------------------
 
   function handleLeftScroll() {
@@ -585,9 +730,14 @@ export default function Page() {
 
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey
-      if (mod && !e.altKey && e.key.toLowerCase() === "s") {
+      if (!mod || e.altKey) return
+      const key = e.key.toLowerCase()
+      if (key === "s") {
         e.preventDefault()
         downloadMarkdown()
+      } else if (key === "f") {
+        e.preventDefault()
+        openFind()
       }
     }
     window.addEventListener("keydown", onKeyDown)
@@ -795,6 +945,15 @@ export default function Page() {
           <button type="button" class="md-actbtn" onClick={openLinkDialog}>
             Open link
           </button>
+          <button
+            type="button"
+            class="md-actbtn"
+            title="Find and replace (⌘/Ctrl+F)"
+            aria-keyshortcuts="Meta+F Control+F"
+            onClick={openFind}
+          >
+            Find
+          </button>
           <button type="button" class="md-actbtn" onClick={copyMarkdown}>
             Copy markdown
           </button>
@@ -839,6 +998,107 @@ export default function Page() {
             }}
           />
         </section>
+
+        <Show when={findOpen()}>
+          <search
+            class="md-findbar"
+            aria-label="Find and replace"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault()
+                closeFind()
+              }
+            }}
+          >
+            <input
+              ref={findInputRef}
+              type="search"
+              class="md-findinput"
+              placeholder="Find in document"
+              aria-label="Find in document"
+              aria-controls="md-editor"
+              value={findQuery()}
+              onInput={(e) => updateFindQuery(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  stepFind(e.shiftKey ? "prev" : "next")
+                }
+              }}
+            />
+            <span class="md-findcount" aria-live="polite">
+              {findStatus()}
+            </span>
+            <button
+              type="button"
+              class="md-actbtn md-findbtn"
+              aria-pressed={findCase()}
+              title="Match case"
+              aria-label="Match case"
+              onClick={toggleFindCase}
+            >
+              Aa
+            </button>
+            <button
+              type="button"
+              class="md-actbtn md-findbtn"
+              aria-pressed={findWholeWord()}
+              title="Match whole word"
+              aria-label="Match whole word"
+              onClick={toggleFindWholeWord}
+            >
+              ab
+            </button>
+            <button
+              type="button"
+              class="md-actbtn md-findbtn"
+              title="Previous match (Shift+Enter)"
+              aria-label="Previous match"
+              onClick={() => stepFind("prev")}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              class="md-actbtn md-findbtn"
+              title="Next match (Enter)"
+              aria-label="Next match"
+              onClick={() => stepFind("next")}
+            >
+              ↓
+            </button>
+            <span class="md-findsep" aria-hidden="true" />
+            <input
+              type="text"
+              class="md-findinput md-replaceinput"
+              placeholder="Replace with"
+              aria-label="Replace with"
+              value={replaceText()}
+              onInput={(e) => setReplaceText(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  replaceCurrentMatch()
+                }
+              }}
+            />
+            <button type="button" class="md-actbtn md-findbtn" onClick={replaceCurrentMatch}>
+              Replace
+            </button>
+            <button type="button" class="md-actbtn md-findbtn" onClick={replaceEveryMatch}>
+              Replace all
+            </button>
+            <button
+              type="button"
+              class="md-actbtn md-findbtn md-findclose"
+              aria-label="Close find and replace"
+              title="Close (Esc)"
+              onClick={closeFind}
+            >
+              ✕
+            </button>
+          </search>
+        </Show>
 
         <main id="md-editor" class="md-main" tabindex="-1">
           <fieldset class="md-mobile-tabs">
