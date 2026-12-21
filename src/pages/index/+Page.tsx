@@ -468,11 +468,7 @@ export default function Page() {
 
   // ---- Split-view markdown toolbar ---------------------------------------------------------
 
-  function applyEdit(result: {
-    value: string
-    selectionStart: number
-    selectionEnd: number
-  }) {
+  function applyEdit(result: { value: string; selectionStart: number; selectionEnd: number }) {
     const ta = textareaRef
     if (!ta) return
     ta.value = result.value
