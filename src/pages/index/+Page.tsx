@@ -9,6 +9,7 @@ import {
   wrapSelection,
 } from "@/lib/editing"
 import { countWords, DEFAULT_MD, readingTime, renderMarkdown } from "@/lib/markdown"
+import { extractHeadings } from "@/lib/outline"
 import {
   findMatches as findMatchesInText,
   replaceAllMatches as replaceAllInText,
@@ -191,25 +192,12 @@ export default function Page() {
 
   const previewHtml = createMemo(() => renderMarkdown(text()))
   const previewEmpty = createMemo(() => previewHtml().trim().length === 0)
-  const outline = createMemo(() => {
-    const items: { level: number; text: string; index: number }[] = []
-    const html = previewHtml()
-    const re = /<h([1-3])[^>]*>([\s\S]*?)<\/h\1>/gi
-    let match: RegExpExecArray | null = re.exec(html)
-    while (match && items.length < 40) {
-      const text = match[2]
-        .replace(/<[^>]*>/g, "")
-        .replace(/&amp;/g, "&")
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">")
-        .replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'")
-        .trim()
-      items.push({ level: Number(match[1]), text: text || "Untitled", index: items.length })
-      match = re.exec(html)
-    }
-    return items
-  })
+  const outline = createMemo(() =>
+    extractHeadings(text())
+      .filter((heading) => heading.level <= 3)
+      .slice(0, 40)
+      .map((heading, index) => ({ ...heading, index }))
+  )
   const words = createMemo(() => countWords(previewHtml()))
   const findMatchesList = createMemo(() =>
     findMatchesInText(text(), findQuery(), {
