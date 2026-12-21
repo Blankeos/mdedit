@@ -6,6 +6,7 @@ import { registerServiceWorker } from "@/pwa/register"
 import getTitle from "@/utils/get-title"
 
 const SITE_NAME = "mdedit"
+const SITE_URL = "https://mdedit.carlo.tl"
 const SITE_DESCRIPTION =
   "A very fast GitHub-flavored markdown editor. Write, preview, and open markdown links right in your browser."
 
@@ -42,11 +43,10 @@ useMetadata.setGlobalDefaults({
     description: SITE_DESCRIPTION,
     type: "website",
     siteName: SITE_NAME,
-    // Relative for now — resolve against the deployment origin at integration
-    // (crawlers prefer absolute og:image URLs).
+    url: SITE_URL,
     images: [
       {
-        url: "/og.png",
+        url: `${SITE_URL}/og.png`,
         width: 1200,
         height: 630,
         type: "image/png",
@@ -58,10 +58,11 @@ useMetadata.setGlobalDefaults({
     card: "summary_large_image",
     title: getTitle(SITE_NAME),
     description: SITE_DESCRIPTION,
-    images: ["/og.png"],
+    images: [`${SITE_URL}/og.png`],
   },
   otherJSX: () => (
     <>
+      <link rel="canonical" href={`${SITE_URL}/`} />
       <meta name="color-scheme" content="light dark" />
       <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f2e9" />
       <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#16140f" />
