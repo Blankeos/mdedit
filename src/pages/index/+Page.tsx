@@ -644,7 +644,24 @@ export default function Page() {
                     in this browser automatically.
                   </p>
                   <p>
-                    Pass <code>?content=</code> with markdown or a link, or use <code>?url=</code>{" "}
+                    Pass{" "}
+                    <code
+                      style={{
+                        color: "var(--accent-on-ink)",
+                        background: "color-mix(in srgb, var(--paper) 12%, transparent)",
+                      }}
+                    >
+                      ?content=
+                    </code>{" "}
+                    with markdown or a link, or use{" "}
+                    <code
+                      style={{
+                        color: "var(--accent-on-ink)",
+                        background: "color-mix(in srgb, var(--paper) 12%, transparent)",
+                      }}
+                    >
+                      ?url=
+                    </code>{" "}
                     with a link to a markdown file.
                   </p>
                   <p>
@@ -656,7 +673,7 @@ export default function Page() {
                       href="https://github.com/blankeos/mdedit"
                       target="_blank"
                       rel="noopener noreferrer"
-                      style={{ color: "var(--accent)" }}
+                      style={{ color: "var(--accent-on-ink)" }}
                     >
                       Source on GitHub ↗
                     </a>
