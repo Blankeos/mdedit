@@ -1,8 +1,23 @@
 import { Node } from "@tiptap/core"
+import {
+  alertTitle,
+  findAlertType,
+  parseAlertBlock,
+  resolveAlertType,
+  serializeAlert,
+} from "../alerts"
 
-const ALERT_TYPES = ["note", "tip", "important", "warning", "caution"] as const
+interface AlertTokenizerHelpers {
+  blockTokens: (src: string) => any[]
+}
 
-type AlertType = (typeof ALERT_TYPES)[number]
+interface AlertToken {
+  type: string
+  raw: string
+  meta: { variant: string }
+  text: string
+  tokens: any[]
+}
 
 export const Alert = Node.create({
   name: "alert",
@@ -18,70 +33,59 @@ export const Alert = Node.create({
       type: {
         default: "note",
         parseHTML: (element: HTMLElement) => {
-          const cls = element.className
-          const match = cls.match(/markdown-alert-(\w+)/)
-          const found = match?.[1] ?? "note"
-          return ALERT_TYPES.includes(found as AlertType) ? found : "note"
+          const explicit = element.getAttribute("data-alert-type")
+          const fromClass = /markdown-alert-([a-z0-9_-]+)/i.exec(element.className ?? "")?.[1]
+          return resolveAlertType(explicit ?? fromClass)
         },
-        renderHTML: (attrs: { type: string }) => ({
-          "data-alert-type": attrs.type,
-        }),
+        renderHTML: (attrs: { type?: string }) => {
+          const type = resolveAlertType(attrs.type)
+          return {
+            "data-alert-type": type,
+          }
+        },
       },
     }
   },
 
   parseHTML() {
-    return [{ tag: "div.markdown-alert" }]
+    return [{ tag: "div.markdown-alert" }, { tag: "div[data-alert-type]" }]
   },
 
   markdownTokenizer: {
     name: "alert",
     level: "block" as const,
     start(src: string) {
-      const match = /^> ?\[!(?:note|tip|important|warning|caution)\]/im.exec(src)
+      // Any `> [!TYPE]` marker at the start of a line (case-insensitive, unknown
+      // types included) is an alert candidate; tokenize() validates and consumes it.
+      const match = /^[ \t]{0,3}>[ \t]*\[![A-Za-z][A-Za-z0-9_-]*\]/m.exec(src)
       return match?.index ?? -1
     },
-    tokenize(src: string, _tokens: unknown, helpers: { blockTokens: (s: string) => any[] }) {
-      const header = /^> ?\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][^\n]*(?:\n|$)/i.exec(src)
-      if (!header) return undefined
-      const variant = header[1]!.toLowerCase()
-      let raw = header[0]
-      let rest = src.slice(raw.length)
-      const firstLine = header[0]
-        .replace(/^> ?\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/i, "")
-        .replace(/\n$/, "")
-        .trim()
-      const bodyLines: string[] = firstLine ? [firstLine] : []
-      const lineRe = /^> ?([^\n]*)(?:\n|$)/
-      while (rest.length) {
-        const match = lineRe.exec(rest)
-        if (!match) break
-        raw += match[0]
-        rest = rest.slice(match[0].length)
-        // A bare ">" is a blank line inside the alert; continue collecting.
-        if (match[1] !== undefined) bodyLines.push(match[1])
-      }
-      while (bodyLines.length && bodyLines[bodyLines.length - 1]!.trim() === "") bodyLines.pop()
-      const body = bodyLines.join("\n")
+    tokenize(
+      src: string,
+      _tokens: unknown,
+      helpers: AlertTokenizerHelpers
+    ): AlertToken | undefined {
+      const parsed = parseAlertBlock(src)
+      if (!parsed) return undefined
       return {
         type: "alert",
-        raw,
-        meta: { variant },
-        text: body,
-        tokens: body ? helpers.blockTokens(body) : [],
+        raw: parsed.raw,
+        meta: { variant: parsed.type },
+        text: parsed.body,
+        tokens: parsed.body ? helpers.blockTokens(parsed.body) : [],
       }
     },
   },
 
   renderHTML({ node }) {
-    const t = (node.attrs.type as string) || "note"
+    const type = resolveAlertType(node.attrs.type)
     return [
       "div",
       {
-        class: `markdown-alert markdown-alert-${t}`,
-        "data-alert-type": t,
+        class: `markdown-alert markdown-alert-${type}`,
+        "data-alert-type": type,
       },
-      ["div", { class: "markdown-alert-title", contenteditable: "false" }, t],
+      ["div", { class: "markdown-alert-title", contenteditable: "false" }, alertTitle(type)],
       ["div", { class: "markdown-alert-body" }, 0],
     ]
   },
@@ -89,27 +93,19 @@ export const Alert = Node.create({
   parseMarkdown(token, helpers) {
     const parseChildren = helpers.parseBlockChildren ?? helpers.parseChildren
     const meta = (token.meta ?? {}) as { variant?: string }
-    const type = meta.variant ? resolveAlertType(meta.variant) : getAlertType(token.text ?? "")
+    const type = resolveAlertType(meta.variant ?? findAlertType(token.text ?? "") ?? "note")
     const content = parseChildren(token.tokens ?? [])
-    return helpers.createNode("alert", { type }, content)
+    // `content: "block+"` requires at least one block node (e.g. an empty alert).
+    const children =
+      content.length > 0 ? content : [helpers.createNode("paragraph", undefined, undefined)]
+    return helpers.createNode("alert", { type }, children)
   },
 
   renderMarkdown(node, h) {
-    const t = resolveAlertType((node.attrs?.type as string) || "note")
-    const prefix = `> [!${t.toUpperCase()}]`
-    const content = node.content ? h.renderChildren(node.content) : ""
-    const lines = content ? content.split("\n") : [""]
-    return [prefix, ...lines.map((line: string) => (line ? `> ${line}` : ">"))].join("\n")
+    const type = resolveAlertType(node.attrs?.type)
+    // Join child blocks with a blank line so paragraphs, lists, nested quotes
+    // and code fences keep their block boundaries once quoted.
+    const content = node.content ? h.renderChildren(node.content, "\n\n") : ""
+    return serializeAlert(type, content)
   },
 })
-
-function resolveAlertType(value: string): AlertType {
-  const lower = value.toLowerCase()
-  return ALERT_TYPES.includes(lower as AlertType) ? (lower as AlertType) : "note"
-}
-
-function getAlertType(text: string): string {
-  const match = text.match(/\[!(\w+)\]/i)
-  const alertType = match?.[1]?.toLowerCase() ?? "note"
-  return ALERT_TYPES.includes(alertType as AlertType) ? alertType : "note"
-}
