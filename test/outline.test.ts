@@ -23,7 +23,7 @@ describe("extractHeadings", () => {
 
   test("ignores hash characters without a following space", () => {
     expect(extractHeadings("#hashtag\n#5 issue\n# Heading")).toEqual([
-      { level: 1, text: "Heading", line: 3, offset: 16 },
+      { level: 1, text: "Heading", line: 3, offset: 18 },
     ])
   })
 
