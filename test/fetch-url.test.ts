@@ -325,6 +325,182 @@ describe("fetchMarkdownFromLink HTTP errors", () => {
   })
 })
 
+describe("fetchMarkdownFromLink network, timeout and redirect safety", () => {
+  test("reports a timeout before headers", async () => {
+    mockFetch(() => {
+      throw new DOMException("The operation timed out.", "TimeoutError")
+    })
+    const error = await failureFor(PUBLIC_URL)
+    expect(error.message).toBe("That link took too long to answer.")
+  })
+
+  test("reports an abort as a timeout", async () => {
+    mockFetch(() => {
+      throw new DOMException("Aborted", "AbortError")
+    })
+    const error = await failureFor(PUBLIC_URL)
+    expect(error.message).toBe("That link took too long to answer.")
+  })
+
+  test("reports unreachable networks", async () => {
+    mockFetch(() => {
+      throw new TypeError("network down")
+    })
+    const error = await failureFor(PUBLIC_URL)
+    expect(error.message).toBe("Couldn't reach that link. Check the URL and try again.")
+  })
+
+  test("maps a timeout while streaming the body", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("partial"))
+      },
+      pull(controller) {
+        controller.error(new DOMException("timed out", "TimeoutError"))
+      },
+    })
+    mockFetch(() => new Response(stream, { headers: { "content-type": "text/plain" } }))
+    const error = await failureFor(PUBLIC_URL)
+    expect(error.message).toBe("That link took too long to answer.")
+  })
+
+  test("maps a broken body stream to a friendly error", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("partial"))
+      },
+      pull(controller) {
+        controller.error(new Error("connection reset"))
+      },
+    })
+    mockFetch(() => new Response(stream, { headers: { "content-type": "text/plain" } }))
+    const error = await failureFor(PUBLIC_URL)
+    expect(error.message).toBe("That link stopped responding before the file finished.")
+  })
+
+  test.each([
+    "http://127.0.0.1/notes.md",
+    "http://127.1/notes.md",
+    "http://2130706433/notes.md",
+    "http://0.0.0.0/notes.md",
+    "http://10.0.0.1/notes.md",
+    "http://172.16.0.1/notes.md",
+    "http://192.168.1.1/notes.md",
+    "http://169.254.169.254/latest/meta-data",
+    "http://100.64.0.1/notes.md",
+    "http://localhost/notes.md",
+    "http://LOCALHOST./notes.md",
+    "http://foo.localhost/notes.md",
+    "http://[::1]/notes.md",
+    "http://[::]/notes.md",
+    "http://[fe80::1]/notes.md",
+    "http://[fc00::1]/notes.md",
+    "http://[::ffff:127.0.0.1]/notes.md",
+    "http://[::ffff:7f00:1]/notes.md",
+    "http://[::ffff:8.8.8.8]/notes.md",
+    "http://[64:ff9b::7f00:1]/notes.md",
+    "http://[2001:db8::1]/notes.md",
+  ])("blocks private/reserved target %s before fetching", async (url) => {
+    mockFetch(() => textResponse("should never be fetched"))
+    const error = await failureFor(url)
+    expect(error.message).toBe("That address is private and can't be opened.")
+    expect(fetchCalls).toHaveLength(0)
+  })
+
+  test.each([
+    "ftp://93.184.216.34/notes.md",
+    "file:///etc/passwd",
+    "javascript:alert(1)",
+    "not a link",
+    "",
+    "http://[fe80::1%25eth0]/notes.md",
+  ])("rejects invalid link %s before fetching", async (url) => {
+    mockFetch(() => textResponse("should never be fetched"))
+    const error = await failureFor(url)
+    expect(error.message).toBe("Enter a valid http(s) link.")
+    expect(fetchCalls).toHaveLength(0)
+  })
+
+  test("rejects link credentials before fetching", async () => {
+    mockFetch(() => textResponse("should never be fetched"))
+    const error = await failureFor("https://user:pass@93.184.216.34/notes.md")
+    expect(error.message).toBe("Links with credentials in them aren't supported.")
+    expect(fetchCalls).toHaveLength(0)
+  })
+
+  test("rejects non-standard ports before fetching", async () => {
+    mockFetch(() => textResponse("should never be fetched"))
+    const error = await failureFor("https://93.184.216.34:8443/notes.md")
+    expect(error.message).toBe("Only standard http/https ports are supported.")
+    expect(fetchCalls).toHaveLength(0)
+  })
+
+  test.each([
+    "http://127.0.0.1/secret.md",
+    "http://169.254.169.254/latest/meta-data",
+    "http://localhost/secret.md",
+    "http://[::1]/secret.md",
+    "//127.0.0.1/secret.md",
+  ])("blocks redirects to private address %s", async (location) => {
+    mockFetch(
+      () =>
+        new Response(null, {
+          status: 302,
+          headers: { location },
+        })
+    )
+    const error = await failureFor(PUBLIC_URL)
+    expect(error.message).toBe("That address is private and can't be opened.")
+    expect(fetchCalls).toHaveLength(1)
+  })
+
+  test("re-checks redirects to public IPs and follows them", async () => {
+    let index = 0
+    mockFetch(() => {
+      index++
+      if (index === 1) {
+        return new Response(null, { status: 302, headers: { location: "https://8.8.8.8/ok.md" } })
+      }
+      return textResponse("cross-host ok")
+    })
+    const result = await fetchMarkdownFromLink(PUBLIC_URL)
+    expect(result).toEqual({ content: "cross-host ok", url: "https://8.8.8.8/ok.md" })
+  })
+
+  test.each([
+    "file:///etc/passwd",
+    "ftp://example.com/notes.md",
+    "http://user:pass@93.184.216.34/notes.md",
+    "https://93.184.216.34:8443/notes.md",
+    "http://[fe80::1%25eth0]/notes.md",
+  ])("rejects invalid redirect target %s", async (location) => {
+    mockFetch(
+      () =>
+        new Response(null, {
+          status: 302,
+          headers: { location },
+        })
+    )
+    const error = await failureFor(PUBLIC_URL)
+    expect(error.message).toBe("That link redirected somewhere invalid.")
+    expect(fetchCalls).toHaveLength(1)
+  })
+
+  test("rejects a redirect without a location header", async () => {
+    mockFetch(() => new Response(null, { status: 302 }))
+    const error = await failureFor(PUBLIC_URL)
+    expect(error.message).toBe("That link redirected somewhere invalid.")
+    expect(fetchCalls).toHaveLength(1)
+  })
+
+  test("stops after too many redirects", async () => {
+    mockFetch(() => new Response(null, { status: 302, headers: { location: "/loop.md" } }))
+    const error = await failureFor(PUBLIC_URL)
+    expect(error.message).toBe("That link redirected too many times.")
+    expect(fetchCalls).toHaveLength(MAX_REDIRECTS + 1)
+  })
+})
+
 describe("linkError", () => {
   test("maps FetchLinkError to a 400 ApiError and passes other failures through", () => {
     const mapped = linkError(new FetchLinkError("Nope"))
