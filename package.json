@@ -14,7 +14,14 @@
     "refs:pull": "bun scripts/fetch-references.ts pull",
     "test": "bun test"
   },
-  "keywords": [],
+  "keywords": [
+    "markdown",
+    "editor",
+    "github-flavored-markdown",
+    "markdown-preview",
+    "solidjs",
+    "vike"
+  ],
   "author": "",
   "devDependencies": {
     "@biomejs/biome": "^2.4.10",
@@ -46,5 +53,11 @@
     "vike-metadata-solid": "^1.0.5",
     "vike-photon": "^0.1.26",
     "vike-solid": "^0.8.2"
+  },
+  "license": "MIT",
+  "homepage": "https://mdedit.carlo.tl",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Blankeos/mdedit.git"
   }
 }
