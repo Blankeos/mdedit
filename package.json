@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "vike dev",
     "build": "vike build",
-    "preview": "NODE_ENV=production bun run dist/server/index.mjs",
-    "preview-static": "vite preview",
+    "preview": "vite preview --outDir dist/client",
     "check": "tsc --noemit",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
