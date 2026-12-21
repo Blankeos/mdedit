@@ -99,6 +99,9 @@ export default function Page() {
       const text = box.closest("li")?.textContent?.trim() ?? ""
       box.setAttribute("aria-label", text || "Task item")
     }
+    for (const el of preview.querySelectorAll<HTMLElement>("pre, table")) {
+      if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "0")
+    }
   })
   const chars = createMemo(() => {
     const plain = previewHtml()
@@ -743,220 +746,222 @@ export default function Page() {
           />
         </section>
 
-        <fieldset class="md-mobile-tabs">
-          <legend class="md-visually-hidden">Split view pane</legend>
-          <button
-            type="button"
-            aria-pressed={mobilePane() === "write"}
-            onClick={() => setMobilePane("write")}
-          >
-            Write
-          </button>
-          <button
-            type="button"
-            aria-pressed={mobilePane() === "read"}
-            onClick={() => setMobilePane("read")}
-          >
-            Read
-          </button>
-        </fieldset>
-
-        <main id="md-editor" class="md-workspace" tabindex="-1">
-          <Resizable class="md-grid">
-            <Resizable.Panel
-              initialSize={0.5}
-              minSize={0.2}
-              class="md-pane md-pane-write"
-              role="region"
-              aria-labelledby="write-label"
+        <main id="md-editor" class="md-main" tabindex="-1">
+          <fieldset class="md-mobile-tabs">
+            <legend class="md-visually-hidden">Split view pane</legend>
+            <button
+              type="button"
+              aria-pressed={mobilePane() === "write"}
+              onClick={() => setMobilePane("write")}
             >
-              <div class="md-pane-head">
-                <h2 class="md-label" id="write-label">
-                  <span class="num" aria-hidden="true">
-                    01
-                  </span>
-                  Write
-                </h2>
-                <div
-                  class="md-format"
-                  role="toolbar"
-                  aria-label="Formatting"
-                  aria-orientation="horizontal"
-                  onKeyDown={handleFormatKeyDown}
-                >
-                  <button
-                    type="button"
-                    class="md-fmtbtn"
-                    title="Bold (⌘/Ctrl+B)"
-                    aria-label="Bold"
-                    aria-keyshortcuts="Meta+B Control+B"
-                    tabIndex={0}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => wrap("**", "**", "bold text")}
-                  >
-                    <strong>B</strong>
-                  </button>
-                  <button
-                    type="button"
-                    class="md-fmtbtn"
-                    title="Italic (⌘/Ctrl+I)"
-                    aria-label="Italic"
-                    aria-keyshortcuts="Meta+I Control+I"
-                    tabIndex={-1}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => wrap("*", "*", "italic text")}
-                  >
-                    <em>I</em>
-                  </button>
-                  <button
-                    type="button"
-                    class="md-fmtbtn"
-                    title="Inline code (⌘/Ctrl+E)"
-                    aria-label="Inline code"
-                    aria-keyshortcuts="Meta+E Control+E"
-                    tabIndex={-1}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => wrap("`", "`", "code")}
-                  >
-                    {"<>"}
-                  </button>
-                  <button
-                    type="button"
-                    class="md-fmtbtn"
-                    title="Link (⌘/Ctrl+K)"
-                    aria-label="Insert link"
-                    aria-keyshortcuts="Meta+K Control+K"
-                    tabIndex={-1}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={insertLink}
-                  >
-                    link
-                  </button>
-                  <button
-                    type="button"
-                    class="md-fmtbtn"
-                    title="Heading"
-                    aria-label="Heading"
-                    tabIndex={-1}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => toggleLinePrefix("## ", "## ")}
-                  >
-                    H2
-                  </button>
-                  <button
-                    type="button"
-                    class="md-fmtbtn"
-                    title="Quote"
-                    aria-label="Quote"
-                    tabIndex={-1}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => toggleLinePrefix("> ")}
-                  >
-                    ❝
-                  </button>
-                  <button
-                    type="button"
-                    class="md-fmtbtn"
-                    title="Bullet list"
-                    aria-label="Bullet list"
-                    tabIndex={-1}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => toggleLinePrefix("- ")}
-                  >
-                    ≡
-                  </button>
-                </div>
-              </div>
-              <textarea
-                ref={textareaRef}
-                class="md-textarea"
-                onInput={(e) => handleTextareaInput(e.currentTarget.value)}
-                onKeyDown={handleTextareaKeyDown}
-                onScroll={handleLeftScroll}
-                onPaste={(e) => {
-                  const raw = e.clipboardData?.getData("text")
-                  if (!raw) return
-                  const converted = raw.replace(/\\n/g, "\n")
-                  if (converted !== raw) {
-                    e.preventDefault()
-                    const ta = e.currentTarget
-                    const start = ta.selectionStart
-                    const end = ta.selectionEnd
-                    const before = ta.value.slice(0, start)
-                    const after = ta.value.slice(end)
-                    const newVal = before + converted + after
-                    ta.value = newVal
-                    handleTextareaInput(newVal)
-                    ta.selectionStart = ta.selectionEnd = start + converted.length
-                  }
-                }}
-                spellcheck={false}
-                aria-label="Markdown source"
-                placeholder="Start writing…"
-                aria-keyshortcuts="Meta+B Control+B Meta+I Control+I Meta+E Control+E Meta+K Control+K"
+              Write
+            </button>
+            <button
+              type="button"
+              aria-pressed={mobilePane() === "read"}
+              onClick={() => setMobilePane("read")}
+            >
+              Read
+            </button>
+          </fieldset>
+
+          <div class="md-workspace">
+            <Resizable class="md-grid">
+              <Resizable.Panel
+                initialSize={0.5}
+                minSize={0.2}
+                class="md-pane md-pane-write"
+                role="region"
+                aria-labelledby="write-label"
               >
-                {DEFAULT_MD}
-              </textarea>
-            </Resizable.Panel>
-            <Resizable.Handle class="md-handle" aria-label="Resize panes" />
-            <Resizable.Panel
-              initialSize={0.5}
-              minSize={0.2}
-              class="md-pane md-pane-read"
-              ref={rightPaneRef}
-              onScroll={handleRightScroll}
-              role="region"
-              aria-labelledby="read-label"
-              tabIndex={0}
-            >
-              <div class="md-pane-head">
-                <h2 class="md-label" id="read-label">
-                  <span class="num" aria-hidden="true">
-                    02
-                  </span>
-                  Read
-                </h2>
-              </div>
-              <article
-                ref={previewRef}
-                class="md-preview"
-                aria-label="Preview"
-                innerHTML={previewHtml()}
-              />
-            </Resizable.Panel>
-          </Resizable>
+                <div class="md-pane-head">
+                  <h2 class="md-label" id="write-label">
+                    <span class="num" aria-hidden="true">
+                      01
+                    </span>
+                    Write
+                  </h2>
+                  <div
+                    class="md-format"
+                    role="toolbar"
+                    aria-label="Formatting"
+                    aria-orientation="horizontal"
+                    onKeyDown={handleFormatKeyDown}
+                  >
+                    <button
+                      type="button"
+                      class="md-fmtbtn"
+                      title="Bold (⌘/Ctrl+B)"
+                      aria-label="Bold"
+                      aria-keyshortcuts="Meta+B Control+B"
+                      tabIndex={0}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => wrap("**", "**", "bold text")}
+                    >
+                      <strong>B</strong>
+                    </button>
+                    <button
+                      type="button"
+                      class="md-fmtbtn"
+                      title="Italic (⌘/Ctrl+I)"
+                      aria-label="Italic"
+                      aria-keyshortcuts="Meta+I Control+I"
+                      tabIndex={-1}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => wrap("*", "*", "italic text")}
+                    >
+                      <em>I</em>
+                    </button>
+                    <button
+                      type="button"
+                      class="md-fmtbtn"
+                      title="Inline code (⌘/Ctrl+E)"
+                      aria-label="Inline code"
+                      aria-keyshortcuts="Meta+E Control+E"
+                      tabIndex={-1}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => wrap("`", "`", "code")}
+                    >
+                      {"<>"}
+                    </button>
+                    <button
+                      type="button"
+                      class="md-fmtbtn"
+                      title="Link (⌘/Ctrl+K)"
+                      aria-label="Insert link"
+                      aria-keyshortcuts="Meta+K Control+K"
+                      tabIndex={-1}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={insertLink}
+                    >
+                      link
+                    </button>
+                    <button
+                      type="button"
+                      class="md-fmtbtn"
+                      title="Heading"
+                      aria-label="Heading"
+                      tabIndex={-1}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => toggleLinePrefix("## ", "## ")}
+                    >
+                      H2
+                    </button>
+                    <button
+                      type="button"
+                      class="md-fmtbtn"
+                      title="Quote"
+                      aria-label="Quote"
+                      tabIndex={-1}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => toggleLinePrefix("> ")}
+                    >
+                      ❝
+                    </button>
+                    <button
+                      type="button"
+                      class="md-fmtbtn"
+                      title="Bullet list"
+                      aria-label="Bullet list"
+                      tabIndex={-1}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => toggleLinePrefix("- ")}
+                    >
+                      ≡
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  ref={textareaRef}
+                  class="md-textarea"
+                  onInput={(e) => handleTextareaInput(e.currentTarget.value)}
+                  onKeyDown={handleTextareaKeyDown}
+                  onScroll={handleLeftScroll}
+                  onPaste={(e) => {
+                    const raw = e.clipboardData?.getData("text")
+                    if (!raw) return
+                    const converted = raw.replace(/\\n/g, "\n")
+                    if (converted !== raw) {
+                      e.preventDefault()
+                      const ta = e.currentTarget
+                      const start = ta.selectionStart
+                      const end = ta.selectionEnd
+                      const before = ta.value.slice(0, start)
+                      const after = ta.value.slice(end)
+                      const newVal = before + converted + after
+                      ta.value = newVal
+                      handleTextareaInput(newVal)
+                      ta.selectionStart = ta.selectionEnd = start + converted.length
+                    }
+                  }}
+                  spellcheck={false}
+                  aria-label="Markdown source"
+                  placeholder="Start writing…"
+                  aria-keyshortcuts="Meta+B Control+B Meta+I Control+I Meta+E Control+E Meta+K Control+K"
+                >
+                  {DEFAULT_MD}
+                </textarea>
+              </Resizable.Panel>
+              <Resizable.Handle class="md-handle" aria-label="Resize panes" />
+              <Resizable.Panel
+                initialSize={0.5}
+                minSize={0.2}
+                class="md-pane md-pane-read"
+                ref={rightPaneRef}
+                onScroll={handleRightScroll}
+                role="region"
+                aria-labelledby="read-label"
+                tabIndex={0}
+              >
+                <div class="md-pane-head">
+                  <h2 class="md-label" id="read-label">
+                    <span class="num" aria-hidden="true">
+                      02
+                    </span>
+                    Read
+                  </h2>
+                </div>
+                <article
+                  ref={previewRef}
+                  class="md-preview"
+                  aria-label="Preview"
+                  innerHTML={previewHtml()}
+                />
+              </Resizable.Panel>
+            </Resizable>
 
-          <section class="md-unified" aria-labelledby="edit-label">
-            <div class="md-unified-inner">
-              <div class="md-pane-head">
-                <h2 class="md-label" id="edit-label">
-                  <span class="num" aria-hidden="true">
-                    01
-                  </span>
-                  Edit
-                </h2>
-                <span class="md-rich-hint">Markdown shortcuts work here</span>
+            <section class="md-unified" aria-labelledby="edit-label">
+              <div class="md-unified-inner">
+                <div class="md-pane-head">
+                  <h2 class="md-label" id="edit-label">
+                    <span class="num" aria-hidden="true">
+                      01
+                    </span>
+                    Edit
+                  </h2>
+                  <span class="md-rich-hint">Markdown shortcuts work here</span>
+                </div>
+                <TiptapEditor
+                  content={DEFAULT_MD}
+                  onUpdate={(md) => {
+                    setText(md)
+                    unifiedDirty = true
+                    if (sourceUrl()) setSourceUrl(null)
+                  }}
+                  onEditorReady={(controls) => {
+                    unifiedControls = controls
+                    if (text() !== DEFAULT_MD) controls.setMarkdown(text())
+                    unifiedDirty = false
+                  }}
+                  placeholder="Start writing…"
+                  class="md-unified-tiptap"
+                />
               </div>
-              <TiptapEditor
-                content={DEFAULT_MD}
-                onUpdate={(md) => {
-                  setText(md)
-                  unifiedDirty = true
-                  if (sourceUrl()) setSourceUrl(null)
-                }}
-                onEditorReady={(controls) => {
-                  unifiedControls = controls
-                  if (text() !== DEFAULT_MD) controls.setMarkdown(text())
-                  unifiedDirty = false
-                }}
-                placeholder="Start writing…"
-                class="md-unified-tiptap"
-              />
+            </section>
+
+            <div class="md-drop" classList={{ show: dragging() }} aria-hidden={!dragging()}>
+              Drop a markdown file to open
             </div>
-          </section>
-
-          <div class="md-drop" classList={{ show: dragging() }} aria-hidden={!dragging()}>
-            Drop a markdown file to open
           </div>
         </main>
 
