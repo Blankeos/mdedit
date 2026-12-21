@@ -87,7 +87,9 @@ input {
 }
 
 .md-brand {
+  margin: 0;
   font-family: "Instrument Serif", Georgia, serif;
+  font-weight: 400;
   font-size: 1.7rem;
   font-style: italic;
   letter-spacing: 0.005em;
@@ -103,6 +105,26 @@ input {
   background: var(--accent);
   margin-left: 2px;
   vertical-align: 4px;
+}
+
+.md-skip {
+  position: fixed;
+  top: calc(0.6rem + var(--safe-t));
+  left: max(0.75rem, var(--safe-l));
+  z-index: 40;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.7rem;
+  text-decoration: none;
+  transform: translateY(calc(-100% - 1.5rem));
+}
+.md-skip:focus {
+  transform: translateY(0);
 }
 
 .md-header-right {
@@ -280,6 +302,9 @@ input {
   display: flex;
   overflow: hidden;
 }
+.md-workspace:focus {
+  outline: none;
+}
 
 .md-grid {
   display: flex;
@@ -313,6 +338,14 @@ input {
   position: relative;
   min-width: 0;
   scrollbar-width: thin;
+}
+.md-pane:focus-visible {
+  outline-offset: -2px;
+}
+
+.md-pane-write:focus-within .md-pane-head,
+.md-unified-inner:focus-within .md-pane-head {
+  box-shadow: inset 0 -1px 0 var(--accent);
 }
 
 .md-handle {
@@ -358,7 +391,9 @@ input {
   min-height: 44px;
 }
 .md-label {
+  margin: 0;
   font-family: "JetBrains Mono", monospace;
+  font-weight: 400;
   font-size: 0.6rem;
   letter-spacing: 0.2em;
   text-transform: uppercase;

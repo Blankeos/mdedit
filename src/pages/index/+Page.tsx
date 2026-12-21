@@ -76,8 +76,10 @@ export default function Page() {
 
   let textareaRef: HTMLTextAreaElement | undefined
   let rightPaneRef: HTMLDivElement | undefined
+  let previewRef: HTMLElement | undefined
   let linkDialogRef: HTMLDialogElement | undefined
   let fileInputRef: HTMLInputElement | undefined
+  let dialogTrigger: HTMLElement | null = null
   let unifiedControls: TiptapControls | undefined
   let unifiedDirty = false
   let noticeTimer: ReturnType<typeof setTimeout> | undefined
@@ -86,6 +88,18 @@ export default function Page() {
 
   const previewHtml = createMemo(() => renderMarkdown(text()))
   const words = createMemo(() => countWords(previewHtml()))
+
+  // Preview task-list checkboxes are rendered by marked without labels; name each from its item text.
+  createEffect(() => {
+    previewHtml()
+    const preview = previewRef
+    if (!preview) return
+    for (const box of preview.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
+      if (box.hasAttribute("aria-label")) continue
+      const text = box.closest("li")?.textContent?.trim() ?? ""
+      box.setAttribute("aria-label", text || "Task item")
+    }
+  })
   const chars = createMemo(() => {
     const plain = previewHtml()
       .replace(/<[^>]*>/g, " ")
@@ -188,7 +202,31 @@ export default function Page() {
     }
   }
 
+  function focusEditor() {
+    if (mode() === "unified") unifiedControls?.focus()
+    else textareaRef?.focus()
+  }
+
+  function handleFormatKeyDown(e: KeyboardEvent) {
+    const toolbar = e.currentTarget as HTMLElement
+    const buttons = Array.from(toolbar.querySelectorAll<HTMLButtonElement>(".md-fmtbtn"))
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    if (current < 0) return
+    let next = -1
+    if (e.key === "ArrowRight") next = (current + 1) % buttons.length
+    else if (e.key === "ArrowLeft") next = (current - 1 + buttons.length) % buttons.length
+    else if (e.key === "Home") next = 0
+    else if (e.key === "End") next = buttons.length - 1
+    else return
+    e.preventDefault()
+    buttons.forEach((btn, i) => {
+      btn.tabIndex = i === next ? 0 : -1
+    })
+    buttons[next]?.focus()
+  }
+
   function openLinkDialog() {
+    dialogTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setLinkError("")
     linkDialogRef?.showModal()
     queueMicrotask(() => {
@@ -205,6 +243,9 @@ export default function Page() {
   function handleDialogClose() {
     setLinkBusy(false)
     setLinkError("")
+    const trigger = dialogTrigger
+    dialogTrigger = null
+    if (trigger?.isConnected) queueMicrotask(() => trigger.focus())
   }
 
   async function openFile(file: File) {
@@ -283,8 +324,7 @@ export default function Page() {
     setDocument("")
     setSourceUrl(null)
     notify("New document")
-    if (mode() === "unified") unifiedControls?.focus()
-    else textareaRef?.focus()
+    focusEditor()
   }
 
   // ---- Split-view markdown toolbar ---------------------------------------------------------
@@ -409,6 +449,13 @@ export default function Page() {
     // Move the signal from its hydration-safe default to the class set before paint.
     syncTheme()
 
+    // vike-solid emits its own viewport meta; keep a single tag with viewport-fit for safe areas.
+    const viewportMetas = document.querySelectorAll<HTMLMetaElement>('meta[name="viewport"]')
+    viewportMetas.forEach((meta, index) => {
+      if (index > 0) meta.remove()
+      else meta.content = "width=device-width, initial-scale=1, viewport-fit=cover"
+    })
+
     const dom = document.documentElement.dataset.editorMode
     if (dom === "split" || dom === "unified") {
       setMode(dom)
@@ -500,11 +547,23 @@ export default function Page() {
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
+        {/* biome-ignore lint/a11y/useValidAnchor: in-page skip link; focus moves to the active editor */}
+        <a
+          class="md-skip"
+          href="#md-editor"
+          onClick={(e) => {
+            e.preventDefault()
+            focusEditor()
+          }}
+        >
+          Skip to editor
+        </a>
+
         <header class="md-header">
-          <div class="md-brand">
+          <h1 class="md-brand">
             mdedit
-            <span class="dot" />
-          </div>
+            <span class="dot" aria-hidden="true" />
+          </h1>
           <div class="md-header-right">
             <fieldset class="md-modes">
               <legend class="md-visually-hidden">Editor layout</legend>
@@ -571,7 +630,12 @@ export default function Page() {
               </Show>
             </button>
             <Tippy
-              props={{ placement: "bottom-end", interactive: true, maxWidth: 300 }}
+              props={{
+                placement: "bottom-end",
+                interactive: true,
+                maxWidth: 300,
+                trigger: "mouseenter focus click",
+              }}
               content={
                 <div>
                   <h4>How to use</h4>
@@ -587,6 +651,16 @@ export default function Page() {
                     <strong>⌘/Ctrl + B</strong> bold · <strong>I</strong> italic ·{" "}
                     <strong>K</strong> link · <strong>S</strong> download
                   </p>
+                  <p>
+                    <a
+                      href="https://github.com/blankeos/mdedit"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: "var(--accent)" }}
+                    >
+                      Source on GitHub ↗
+                    </a>
+                  </p>
                 </div>
               }
             >
@@ -597,7 +671,7 @@ export default function Page() {
           </div>
         </header>
 
-        <div class="md-actions">
+        <section class="md-actions" aria-label="Document actions">
           <button type="button" class="md-actbtn" onClick={newDocument}>
             New
           </button>
@@ -613,7 +687,13 @@ export default function Page() {
           <button type="button" class="md-actbtn" onClick={shareLink}>
             Share link
           </button>
-          <button type="button" class="md-actbtn" onClick={downloadMarkdown}>
+          <button
+            type="button"
+            class="md-actbtn"
+            title="Download markdown (⌘/Ctrl+S)"
+            aria-keyshortcuts="Meta+S Control+S"
+            onClick={downloadMarkdown}
+          >
             Download
           </button>
           <span class="spacer" />
@@ -644,7 +724,7 @@ export default function Page() {
               e.currentTarget.value = ""
             }}
           />
-        </div>
+        </section>
 
         <fieldset class="md-mobile-tabs">
           <legend class="md-visually-hidden">Split view pane</legend>
@@ -664,19 +744,36 @@ export default function Page() {
           </button>
         </fieldset>
 
-        <div class="md-workspace">
+        <main id="md-editor" class="md-workspace" tabindex="-1">
           <Resizable class="md-grid">
-            <Resizable.Panel initialSize={0.5} minSize={0.2} class="md-pane md-pane-write">
+            <Resizable.Panel
+              initialSize={0.5}
+              minSize={0.2}
+              class="md-pane md-pane-write"
+              role="region"
+              aria-labelledby="write-label"
+            >
               <div class="md-pane-head">
-                <span class="md-label">
-                  <span class="num">01</span>write
-                </span>
-                <div class="md-format" role="toolbar" aria-label="Formatting">
+                <h2 class="md-label" id="write-label">
+                  <span class="num" aria-hidden="true">
+                    01
+                  </span>
+                  Write
+                </h2>
+                <div
+                  class="md-format"
+                  role="toolbar"
+                  aria-label="Formatting"
+                  aria-orientation="horizontal"
+                  onKeyDown={handleFormatKeyDown}
+                >
                   <button
                     type="button"
                     class="md-fmtbtn"
                     title="Bold (⌘/Ctrl+B)"
                     aria-label="Bold"
+                    aria-keyshortcuts="Meta+B Control+B"
+                    tabIndex={0}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => wrap("**", "**", "bold text")}
                   >
@@ -687,6 +784,8 @@ export default function Page() {
                     class="md-fmtbtn"
                     title="Italic (⌘/Ctrl+I)"
                     aria-label="Italic"
+                    aria-keyshortcuts="Meta+I Control+I"
+                    tabIndex={-1}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => wrap("*", "*", "italic text")}
                   >
@@ -697,6 +796,8 @@ export default function Page() {
                     class="md-fmtbtn"
                     title="Inline code (⌘/Ctrl+E)"
                     aria-label="Inline code"
+                    aria-keyshortcuts="Meta+E Control+E"
+                    tabIndex={-1}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => wrap("`", "`", "code")}
                   >
@@ -707,6 +808,8 @@ export default function Page() {
                     class="md-fmtbtn"
                     title="Link (⌘/Ctrl+K)"
                     aria-label="Insert link"
+                    aria-keyshortcuts="Meta+K Control+K"
+                    tabIndex={-1}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={insertLink}
                   >
@@ -717,6 +820,7 @@ export default function Page() {
                     class="md-fmtbtn"
                     title="Heading"
                     aria-label="Heading"
+                    tabIndex={-1}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => toggleLinePrefix("## ", "## ")}
                   >
@@ -727,6 +831,7 @@ export default function Page() {
                     class="md-fmtbtn"
                     title="Quote"
                     aria-label="Quote"
+                    tabIndex={-1}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => toggleLinePrefix("> ")}
                   >
@@ -737,6 +842,7 @@ export default function Page() {
                     class="md-fmtbtn"
                     title="Bullet list"
                     aria-label="Bullet list"
+                    tabIndex={-1}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => toggleLinePrefix("- ")}
                   >
@@ -770,6 +876,7 @@ export default function Page() {
                 spellcheck={false}
                 aria-label="Markdown source"
                 placeholder="Start writing…"
+                aria-keyshortcuts="Meta+B Control+B Meta+I Control+I Meta+E Control+E Meta+K Control+K"
               >
                 {DEFAULT_MD}
               </textarea>
@@ -781,22 +888,36 @@ export default function Page() {
               class="md-pane md-pane-read"
               ref={rightPaneRef}
               onScroll={handleRightScroll}
+              role="region"
+              aria-labelledby="read-label"
+              tabIndex={0}
             >
               <div class="md-pane-head">
-                <span class="md-label">
-                  <span class="num">02</span>read
-                </span>
+                <h2 class="md-label" id="read-label">
+                  <span class="num" aria-hidden="true">
+                    02
+                  </span>
+                  Read
+                </h2>
               </div>
-              <div class="md-preview" innerHTML={previewHtml()} />
+              <article
+                ref={previewRef}
+                class="md-preview"
+                aria-label="Preview"
+                innerHTML={previewHtml()}
+              />
             </Resizable.Panel>
           </Resizable>
 
-          <div class="md-unified">
+          <section class="md-unified" aria-labelledby="edit-label">
             <div class="md-unified-inner">
               <div class="md-pane-head">
-                <span class="md-label">
-                  <span class="num">01</span>edit
-                </span>
+                <h2 class="md-label" id="edit-label">
+                  <span class="num" aria-hidden="true">
+                    01
+                  </span>
+                  Edit
+                </h2>
                 <span class="md-rich-hint">Markdown shortcuts work here</span>
               </div>
               <TiptapEditor
@@ -815,12 +936,12 @@ export default function Page() {
                 class="md-unified-tiptap"
               />
             </div>
-          </div>
+          </section>
 
           <div class="md-drop" classList={{ show: dragging() }} aria-hidden={!dragging()}>
             Drop a markdown file to open
           </div>
-        </div>
+        </main>
 
         <footer class="md-footer">
           <span class="left">
@@ -829,9 +950,19 @@ export default function Page() {
             </span>
           </span>
           <span class="right">
-            <span>
-              <span class="md-saved-dot" classList={{ saving: saveState() === "saving" }} />
-              {saveState() === "saving" ? "saving" : "saved"}
+            <span
+              class="md-save"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              title="Drafts save in this browser"
+            >
+              <span
+                class="md-saved-dot"
+                classList={{ saving: saveState() === "saving" }}
+                aria-hidden="true"
+              />
+              {saveState() === "saving" ? "saving…" : "saved"}
             </span>
             <span class="made-by">
               made by{" "}
@@ -848,7 +979,13 @@ export default function Page() {
           </span>
         </footer>
 
-        <div class="md-toast" classList={{ show: !!notice() }} role="status" aria-live="polite">
+        <div
+          class="md-toast"
+          classList={{ show: !!notice() }}
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
           {notice()}
         </div>
       </div>
@@ -857,6 +994,7 @@ export default function Page() {
         ref={linkDialogRef}
         class="md-dialog"
         aria-labelledby="open-link-title"
+        aria-describedby="open-link-desc"
         onClose={handleDialogClose}
         onClick={(e) => {
           if (e.target === linkDialogRef) closeLinkDialog()
@@ -874,11 +1012,17 @@ export default function Page() {
         >
           <div class="md-dialog-head">
             <h2 id="open-link-title">Open a link</h2>
-            <button type="button" class="md-iconbtn" aria-label="Close" onClick={closeLinkDialog}>
+            <button
+              type="button"
+              class="md-iconbtn"
+              aria-label="Close"
+              title="Close"
+              onClick={closeLinkDialog}
+            >
               ✕
             </button>
           </div>
-          <p>
+          <p id="open-link-desc">
             Paste a link to a markdown or text file — GitHub file links, gists and raw URLs work.
           </p>
           <input
