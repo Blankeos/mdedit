@@ -237,6 +237,13 @@ export default function Page() {
     for (const el of preview.querySelectorAll<HTMLElement>("pre, table")) {
       if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "0")
     }
+    queueMicrotask(() => {
+      const unified = unifiedPaneRef
+      if (!unified) return
+      for (const el of unified.querySelectorAll<HTMLElement>("pre, table")) {
+        if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "0")
+      }
+    })
   })
   const chars = createMemo(() => {
     const plain = previewHtml()
