@@ -9,6 +9,7 @@ import { type TiptapControls, TiptapEditor } from "@/lib/solid-tiptap/tiptap"
 import { isUrlLike, normalizeMarkdownUrl } from "@/lib/url"
 import getTitle from "@/utils/get-title"
 import "@/styles/editor.css"
+import "@/styles/print.css"
 
 type EditorMode = "split" | "unified"
 type MobilePane = "write" | "read"
