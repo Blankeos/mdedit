@@ -46,7 +46,6 @@
     "dompurify": "^3.5.2",
     "hono": "^4.12.10",
     "marked": "^18.0.0",
-    "marked-alert": "^2.1.2",
     "solid-js": "1.9.12",
     "tippy.js": "^6.3.7",
     "vike": "^0.4.256",
